@@ -4,8 +4,8 @@ Smart water heater: turns the boiler on via Tuya / Smart Life, for longer or sho
 depending on how much sun there was today.
 
 Flow:
-  1. Ask Open-Meteo how many hours of sunshine there are today, sunrise to sunset.
-  2. Pick the heating duration from HEATING_TABLE.
+  1. At 16:55 (65 min before READY_BY) ask Open-Meteo for today's sun and max temperature.
+  2. Pick the heating duration from HEATING_TABLE (sun level x temperature level).
   3. Wait until (READY_BY - duration), turn the switch on, wait, turn it off.
 
 Only the Python standard library is used, so nothing has to be installed.
@@ -39,16 +39,27 @@ from zoneinfo import ZoneInfo
 TZ = ZoneInfo("Asia/Jerusalem")
 
 # ---------------------------------------------------------------------------
-# Heating table: hours of sunshine today, sunrise to sunset -> minutes.
+# Heating table: sun level x temperature level -> minutes.
 # Tuned for a small household (2 adults + baby), 120-150 L tank, 2.5 kW element.
-# Reference: a clear winter day in Israel has ~9-10 h of sun, a clear summer day 12-13 h.
+#
+# Sun = solar energy that reached the ground today, sunrise to sunset (kWh per m²).
+#   It counts the strength of the sun, not only the hours: a sunny hour in December
+#   gives about half of a sunny hour in June.
+#   Israel reference: clear winter day ~3-3.5, clear spring/autumn day ~5-6,
+#   clear summer day ~7.5-8, rainy winter day under 1.5.
+# Temperature = today's maximum (°C). Cold days mean colder tap water entering the
+#   tank and more heat lost from the collectors and the tank.
 # ---------------------------------------------------------------------------
-HEATING_TABLE = [
-    # (sunshine hours at least, minutes)
-    (6, 0),     # sunny day - the sun is enough
-    (3, 30),    # partly cloudy
-    (0, 60),    # cloudy / rainy
-]
+SUN_LEVELS = [(4.5, "high"), (2.5, "medium"), (0, "low")]     # kWh/m² at least
+TEMP_LEVELS = [(24, "warm"), (16, "mild"), (-99, "cold")]     # max °C at least
+HEATING_TABLE = {
+    #            warm  mild  cold
+    "high":   {"warm": 0,  "mild": 0,  "cold": 30},
+    "medium": {"warm": 0,  "mild": 30, "cold": 60},
+    "low":    {"warm": 30, "mild": 60, "cold": 60},
+}
+LONGEST = max(m for row in HEATING_TABLE.values() for m in row.values())
+DECIDE_BEFORE_START = 5  # decide this many minutes before the earliest possible start
 MAX_MINUTES = 150  # safety cap
 
 TUYA_HOSTS = {
@@ -75,17 +86,17 @@ def env(name, default=None, required=False):
 
 
 # --------------------------------------------------------------------------- weather
-def sunshine_today(lat, lon):
-    """Return (sunshine hours sunrise->sunset, of which already passed, sunset time).
+def weather_today(lat, lon):
+    """Today's sun and temperature at home, sunrise to sunset.
 
-    Open-Meteo gives seconds of sunshine for every hour. Hours that already passed
-    are estimated from satellite/model data; the hours left until sunset are forecast.
+    Hours that already passed are estimated by Open-Meteo from satellite/model data;
+    the hours left until sunset (mostly in summer) are forecast.
     """
     q = urllib.parse.urlencode({
         "latitude": lat,
         "longitude": lon,
-        "hourly": "sunshine_duration",
-        "daily": "sunset",
+        "hourly": "sunshine_duration,shortwave_radiation",
+        "daily": "sunset,temperature_2m_max",
         "timezone": "Asia/Jerusalem",
         "forecast_days": 1,
     })
@@ -93,23 +104,34 @@ def sunshine_today(lat, lon):
         data = json.load(r)
 
     now = datetime.now(TZ).replace(tzinfo=None)
-    total = so_far = 0.0
-    for t, sec in zip(data["hourly"]["time"], data["hourly"]["sunshine_duration"]):
-        if not sec:
-            continue  # night hours are 0 anyway
-        total += sec
+    h = data["hourly"]
+    sun = sun_left = rad = 0.0
+    for t, sec, w in zip(h["time"], h["sunshine_duration"], h["shortwave_radiation"]):
+        sun += sec or 0
+        rad += w or 0  # mean W/m² over the hour -> Wh/m²
         # Each value covers the hour that ENDS at t.
-        if datetime.fromisoformat(t) <= now:
-            so_far += sec
-    sunset = datetime.fromisoformat(data["daily"]["sunset"][0])
-    return total / 3600, so_far / 3600, sunset
+        if datetime.fromisoformat(t) > now:
+            sun_left += sec or 0
+    return {
+        "sun_hours": round(sun / 3600, 1),
+        "sun_forecast": round(sun_left / 3600, 1),
+        "radiation": round(rad / 1000, 2),
+        "temp_max": round(data["daily"]["temperature_2m_max"][0], 1),
+        "sunset": datetime.fromisoformat(data["daily"]["sunset"][0]).strftime("%H:%M"),
+    }
 
 
-def minutes_for(sun_hours):
-    for threshold, minutes in HEATING_TABLE:
-        if sun_hours >= threshold:
-            return minutes
-    return HEATING_TABLE[-1][1]
+def level(value, levels):
+    for threshold, name in levels:
+        if value >= threshold:
+            return name
+    return levels[-1][1]
+
+
+def decide(w):
+    sun = level(w["radiation"], SUN_LEVELS)
+    temp = level(w["temp_max"], TEMP_LEVELS)
+    return sun, temp, HEATING_TABLE[sun][temp]
 
 
 # --------------------------------------------------------------------------- tuya
@@ -250,13 +272,21 @@ def main():
         log(f"Manual duration: {minutes} minutes")
     else:
         entry["kind"] = "auto"
-        total, so_far, sunset = sunshine_today(env("HOME_LAT", required=True),
-                                               env("HOME_LON", required=True))
-        minutes = minutes_for(total)
-        entry.update(sun_hours=round(total, 1), sun_forecast=round(total - so_far, 1),
-                     sunset=f"{sunset:%H:%M}")
-        log(f"Sunshine today until sunset ({sunset:%H:%M}): {total:.1f} h "
-            f"({so_far:.1f} h already, {total - so_far:.1f} h forecast for the rest)")
+        hh, mm = map(int, env("READY_BY", "18:00").split(":"))
+        ready = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        decide_at = ready - timedelta(minutes=LONGEST + DECIDE_BEFORE_START)
+        early = (decide_at - now).total_seconds()
+        if early > 0 and not dry:
+            log(f"Waiting until {decide_at:%H:%M} to decide with the latest weather...")
+            time.sleep(early)
+            now = datetime.now(TZ)
+            entry["time"] = f"{now:%H:%M}"
+        w = weather_today(env("HOME_LAT", required=True), env("HOME_LON", required=True))
+        sun, temp, minutes = decide(w)
+        entry.update(w, sun_level=sun, temp_level=temp)
+        log(f"Sun today: {w['radiation']} kWh/m² ({w['sun_hours']} h of sunshine, "
+            f"{w['sun_forecast']} h of it still forecast before sunset at {w['sunset']}) -> {sun}")
+        log(f"Max temperature today: {w['temp_max']}°C -> {temp}")
         log(f"Recommended heating: {minutes} minutes")
     minutes = max(0, min(minutes, MAX_MINUTES))
     entry["minutes"] = minutes

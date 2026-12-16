@@ -50,15 +50,16 @@
     border: 1px solid var(--line); background: var(--bg); color: var(--ink);
   }
   .msg { margin-top: 10px; font-size: 14px; min-height: 1.5em; }
-  .legend { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
-  .legend div { border-radius: 12px; padding: 10px 4px; font-size: 14px; }
-  .legend b { display: block; font-size: 17px; }
   .day { padding: 12px 0; border-top: 1px solid var(--line); }
   .day:first-of-type { border-top: 0; padding-top: 0; }
   .day-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   .day-h b { font-size: 15px; }
   .ev { display: flex; gap: 10px; align-items: flex-start; margin-top: 8px; font-size: 14.5px; }
   .tag { flex: none; font-size: 12.5px; font-weight: 600; padding: 2px 8px; border-radius: 99px; margin-top: 1px; }
+  .rule { width: 100%; border-collapse: separate; border-spacing: 4px; text-align: center; font-size: 14px; }
+  .rule th { font-weight: 600; font-size: 13.5px; }
+  .rule td { border-radius: 10px; padding: 9px 2px; font-weight: 600; }
+  .c0 { background: var(--sun-soft); } .c30 { background: var(--hot-soft); } .c60 { background: var(--cold-soft); }
   .sunbar { height: 6px; border-radius: 3px; background: var(--line); margin-top: 6px; overflow: hidden; }
   .sunbar i { display: block; height: 100%; background: var(--sun); border-radius: 3px; }
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
@@ -91,13 +92,14 @@
   </section>
 
   <section class="card">
-    <h2>החוק היומי (נבדק בכל יום אחה״צ)</h2>
-    <div class="legend">
-      <div style="background:var(--sun-soft)"><b>6+ שעות שמש</b>לא מדליק</div>
-      <div style="background:var(--hot-soft)"><b>3–6 שעות</b>חצי שעה</div>
-      <div style="background:var(--cold-soft)"><b>פחות מ-3</b>שעה</div>
-    </div>
-    <p class="muted" style="margin:10px 0 0">המים מוכנים עד 18:00. שעות השמש נספרות מהזריחה עד השקיעה.</p>
+    <h2>החוק היומי (ההחלטה ב-16:55)</h2>
+    <table class="rule">
+      <tr><th></th><th>חם<br><span class="muted">24° ומעלה</span></th><th>נעים<br><span class="muted">16°–24°</span></th><th>קר<br><span class="muted">מתחת ל-16°</span></th></tr>
+      <tr><th>הרבה שמש</th><td class="c0">—</td><td class="c0">—</td><td class="c30">½ שעה</td></tr>
+      <tr><th>שמש בינונית</th><td class="c0">—</td><td class="c30">½ שעה</td><td class="c60">שעה</td></tr>
+      <tr><th>מעט שמש</th><td class="c30">½ שעה</td><td class="c60">שעה</td><td class="c60">שעה</td></tr>
+    </table>
+    <p class="muted" style="margin:10px 0 0">המים מוכנים עד 18:00. השמש נמדדת לפי כמות האנרגיה שהגיעה מהזריחה עד השקיעה. הרבה שמש: יום בהיר באביב, בקיץ ובסתיו. בינונית: יום בהיר בחורף. מעט: יום מעונן. הטמפרטורה היא המקסימום של היום.</p>
   </section>
 
   <section class="card">
@@ -248,6 +250,13 @@ $("saveToken").onclick = async () => {
 const SRC = { auto: "אוטומטי", web: "מהאתר", siri: "Siri", manual: "ידני" };
 const fmtDate = (d) => new Date(d + "T12:00").toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "numeric" });
 
+const SUN_HE = { high: "הרבה שמש", medium: "שמש בינונית", low: "מעט שמש" };
+const TEMP_HE = { warm: "חם", mild: "נעים", cold: "קר" };
+function weatherText(e) {
+  if (!e.sun_level) return `${e.sun_hours} שעות שמש`; // entries from before the temperature rule
+  return `${SUN_HE[e.sun_level]} (${e.sun_hours} שעות, ${e.radiation} קוט״ש למ״ר) · ${TEMP_HE[e.temp_level]}, עד ${Math.round(e.temp_max)}°`;
+}
+
 function eventLine(e) {
   const who = SRC[e.source] || e.source;
   const power = e.power_w != null
@@ -258,10 +267,10 @@ function eventLine(e) {
   let tag, text;
   if (e.kind === "auto" && e.status === "skipped") {
     tag = ["var(--sun-soft)", "☀️ לא הודלק"];
-    text = `${e.sun_hours} שעות שמש. מספיק, לא צריך חימום.`;
+    text = `${weatherText(e)}. מספיק, לא צריך חימום.`;
   } else if (e.kind === "auto") {
     tag = ["var(--hot-soft)", `🔥 ${e.minutes} דק׳`];
-    text = `${e.sun_hours} שעות שמש, ולכן ${e.minutes === 60 ? "שעה" : "חצי שעה"} חימום. ${span}${power}`;
+    text = `${weatherText(e)}, ולכן ${e.minutes === 60 ? "שעה" : e.minutes === 30 ? "חצי שעה" : e.minutes + " דק׳"} חימום. ${span}${power}`;
   } else if (e.kind === "timer") {
     tag = ["var(--hot-soft)", `🔥 ${e.minutes} דק׳`];
     text = `טיימר ${who}. ${span}${power}`;
@@ -270,7 +279,8 @@ function eventLine(e) {
     text = `${who} ב-${e.time}`;
   }
   if (fail) text += ` · ${fail}`;
-  const bar = e.sun_hours != null ? `<div class="sunbar"><i style="width:${Math.min(100, e.sun_hours / 10 * 100)}%"></i></div>` : "";
+  const fill = e.radiation != null ? e.radiation / 8 : e.sun_hours / 13;
+  const bar = e.sun_hours != null ? `<div class="sunbar"><i style="width:${Math.min(100, fill * 100)}%"></i></div>` : "";
   return `<div class="ev"><span class="tag" style="background:${tag[0]}">${tag[1]}</span><div style="flex:1">${text}${bar}</div></div>`;
 }
 
