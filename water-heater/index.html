@@ -5,138 +5,124 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="הדוד">
-<meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#16181b" media="(prefers-color-scheme: dark)">
-<title>הדוד החכם</title>
+<meta name="theme-color" content="#2c6fbf">
+<title>הדוד</title>
 <style>
-  :root {
-    --bg: #f6f4ef; --card: #ffffff; --ink: #1d2024; --muted: #6b7078; --line: #e6e2da;
-    --sun: #e9a23b; --sun-soft: #fbefd9; --hot: #d4553a; --hot-soft: #f9e1da;
-    --cold: #4a7fb5; --cold-soft: #e1ebf5; --ok: #3b8a5a; --ok-soft: #dcefe3;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #16181b; --card: #1f2226; --ink: #eceae6; --muted: #9a9ea5; --line: #2e3237;
-      --sun-soft: #3a2f1c; --hot-soft: #3d241e; --cold-soft: #1d2a38; --ok-soft: #1c3226;
-    }
-  }
   * { box-sizing: border-box; }
+  html { min-height: 100%; background: var(--sky); transition: background .6s; }
+  :root { --sky: linear-gradient(180deg, #2c6fbf 0%, #5aa0e0 55%, #9cc9ef 100%); }
+  body.high   { --sky: linear-gradient(180deg, #1f6fd1 0%, #4d9ce6 50%, #f2c46b 100%); }
+  body.medium { --sky: linear-gradient(180deg, #46709e 0%, #7d9fc2 55%, #b9cde0 100%); }
+  body.low    { --sky: linear-gradient(180deg, #2f3a4a 0%, #4f5d70 55%, #77869a 100%); }
   body {
-    margin: 0; background: var(--bg); color: var(--ink);
-    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
-    padding: max(16px, env(safe-area-inset-top)) 16px 40px;
+    margin: 0; min-height: 100vh; color: #fff; background: var(--sky);
+    font: 16px/1.4 -apple-system, system-ui, "Segoe UI", Arial, sans-serif;
+    padding: max(28px, env(safe-area-inset-top)) 18px 40px;
+    text-shadow: 0 1px 2px rgba(0,0,0,.12);
   }
-  main { max-width: 560px; margin: 0 auto; display: grid; gap: 14px; }
-  h1 { font-size: 26px; margin: 4px 2px 0; letter-spacing: -.01em; }
-  h2 { font-size: 15px; color: var(--muted); font-weight: 600; margin: 0 0 10px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
-  .now { display: flex; gap: 14px; align-items: center; }
-  .dot { width: 46px; height: 46px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 22px; }
-  .now b { font-size: 18px; display: block; }
-  .muted { color: var(--muted); font-size: 14px; }
-  .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  main { max-width: 460px; margin: 0 auto; display: grid; gap: 14px; }
+  .glass {
+    background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.22);
+    border-radius: 22px; padding: 16px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  }
+  .label { font-size: 13px; opacity: .75; font-weight: 600; margin: 0 0 10px; }
+
+  /* hero */
+  .hero { text-align: center; padding: 6px 0 4px; }
+  .hero .when { font-size: 20px; font-weight: 500; }
+  .hero .icon { font-size: 76px; line-height: 1.1; margin: 4px 0; }
+  .hero .temp { font-size: 84px; font-weight: 200; line-height: .95; letter-spacing: -.03em; }
+  .hero .sub { font-size: 17px; opacity: .9; margin-top: 6px; }
+  .verdict {
+    display: inline-flex; align-items: center; gap: 8px; margin-top: 14px;
+    background: rgba(255,255,255,.22); border-radius: 99px; padding: 8px 18px; font-size: 20px; font-weight: 600;
+  }
+  .live { margin-top: 10px; font-size: 15px; font-weight: 600; min-height: 1.4em; }
+  .live:not(:empty)::before { content: "●"; color: #ffb199; margin-inline-end: 6px; animation: pulse 1.4s infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+
+  /* levels */
+  .levels { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; gap: 6px; }
+  .levels div { border-radius: 16px; padding: 8px 0; opacity: .55; transition: .3s; }
+  .levels div.on { opacity: 1; background: rgba(255,255,255,.22); }
+  .levels span { font-size: 30px; display: block; }
+  .levels b { font-size: 17px; }
+
+  /* manual */
+  .btns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
   button {
-    font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--ink);
-    border-radius: 12px; padding: 12px 6px; cursor: pointer; font-weight: 600;
+    font: inherit; color: #fff; cursor: pointer; border: 0;
+    background: rgba(255,255,255,.2); border-radius: 50%; aspect-ratio: 1; font-size: 19px; font-weight: 600;
   }
-  button:active { transform: scale(.97); }
-  button.primary { background: var(--hot); border-color: var(--hot); color: #fff; }
-  button.off { background: var(--cold-soft); border-color: transparent; color: var(--cold); width: 100%; margin-top: 8px; }
-  button:disabled { opacity: .5; cursor: default; }
-  .row { display: flex; gap: 8px; margin-top: 8px; }
-  input {
-    font: inherit; flex: 1; min-width: 0; padding: 11px 12px; border-radius: 12px;
-    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
-  }
-  .msg { margin-top: 10px; font-size: 14px; min-height: 1.5em; }
-  .day { padding: 12px 0; border-top: 1px solid var(--line); }
-  .day:first-of-type { border-top: 0; padding-top: 0; }
-  .day-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-  .day-h b { font-size: 15px; }
-  .ev { display: flex; gap: 10px; align-items: flex-start; margin-top: 8px; font-size: 14.5px; }
-  .tag { flex: none; font-size: 12.5px; font-weight: 600; padding: 2px 8px; border-radius: 99px; margin-top: 1px; }
-  .rule { width: 100%; border-collapse: separate; border-spacing: 4px; text-align: center; font-size: 14px; }
-  .rule th { font-weight: 600; font-size: 13.5px; }
-  .rule td { border-radius: 10px; padding: 9px 2px; font-weight: 600; }
-  .c0 { background: var(--sun-soft); } .c30 { background: var(--hot-soft); } .c60 { background: var(--cold-soft); }
-  .sunbar { height: 6px; border-radius: 3px; background: var(--line); margin-top: 6px; overflow: hidden; }
-  .sunbar i { display: block; height: 100%; background: var(--sun); border-radius: 3px; }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
-  .stats b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
-  details summary { cursor: pointer; font-weight: 600; }
-  details ol { padding-inline-start: 20px; margin: 10px 0 0; }
-  details li { margin-bottom: 6px; }
-  code { background: var(--bg); padding: 1px 5px; border-radius: 6px; font-size: 13px; direction: ltr; unicode-bidi: embed; }
-  .empty { color: var(--muted); text-align: center; padding: 14px 0; }
+  button small { display: block; font-size: 11px; font-weight: 500; opacity: .8; margin-top: -2px; }
+  button:active { transform: scale(.94); background: rgba(255,255,255,.35); }
+  button:disabled { opacity: .4; }
+  .linkbtn { background: none; border-radius: 0; aspect-ratio: auto; font-size: 14px; opacity: .8; padding: 10px 0 0; text-decoration: underline; }
+  .msg { text-align: center; font-size: 14px; min-height: 1.3em; margin-top: 8px; }
+
+  /* days */
+  .day { display: grid; grid-template-columns: 54px 34px 38px 1fr 54px; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid rgba(255,255,255,.18); font-size: 17px; }
+  .day:first-of-type { border-top: 0; }
+  .day .ic { font-size: 22px; text-align: center; }
+  .day .t { font-weight: 600; text-align: center; }
+  .bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.25); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #ffe08a, #ffb347); }
+  .day .m { text-align: left; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .day .m.zero { opacity: .55; font-weight: 400; }
+  .empty { text-align: center; opacity: .75; padding: 8px 0; }
+  .foot { text-align: center; font-size: 13px; opacity: .75; }
+
+  details summary { list-style: none; cursor: pointer; text-align: center; font-size: 14px; opacity: .8; }
+  details summary::-webkit-details-marker { display: none; }
+  details[open] summary { margin-bottom: 10px; }
+  .row { display: flex; gap: 8px; }
+  input { font: inherit; flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px; border: 0; background: rgba(255,255,255,.9); color: #222; }
+  .row button { border-radius: 12px; aspect-ratio: auto; font-size: 15px; padding: 0 14px; }
+  details a { color: #fff; }
+  details p { font-size: 13.5px; opacity: .9; }
 </style>
 </head>
 <body>
 <main>
-  <h1>הדוד החכם</h1>
-
-  <section class="card now" id="now">
-    <div class="dot" style="background:var(--line)">…</div>
-    <div><b>בודק…</b><span class="muted"></span></div>
+  <section class="hero" id="hero">
+    <div class="when">הדוד</div>
+    <div class="icon">⏳</div>
   </section>
 
-  <section class="card">
-    <h2>הפעלה ידנית</h2>
-    <div class="grid" id="quick"></div>
-    <div class="row">
-      <input id="custom" type="number" inputmode="numeric" min="1" max="150" placeholder="מספר דקות אחר">
-      <button class="primary" id="customGo">הדלק</button>
-    </div>
-    <button class="off" id="offBtn">כבה עכשיו</button>
+  <section class="glass levels" id="levels">
+    <div data-m="0"><span>☀️</span><b>0</b></div>
+    <div data-m="30"><span>⛅</span><b>½ שעה</b></div>
+    <div data-m="60"><span>🌧️</span><b>שעה</b></div>
+  </section>
+
+  <section class="glass">
+    <p class="label">🔥 הדלקה עכשיו</p>
+    <div class="btns" id="quick"></div>
     <div class="msg" id="msg"></div>
   </section>
 
-  <section class="card">
-    <h2>החוק היומי (ההחלטה ב-16:55)</h2>
-    <table class="rule">
-      <tr><th></th><th>חם<br><span class="muted">24° ומעלה</span></th><th>נעים<br><span class="muted">16°–24°</span></th><th>קר<br><span class="muted">מתחת ל-16°</span></th></tr>
-      <tr><th>הרבה שמש</th><td class="c0">—</td><td class="c0">—</td><td class="c30">½ שעה</td></tr>
-      <tr><th>שמש בינונית</th><td class="c0">—</td><td class="c30">½ שעה</td><td class="c60">שעה</td></tr>
-      <tr><th>מעט שמש</th><td class="c30">½ שעה</td><td class="c60">שעה</td><td class="c60">שעה</td></tr>
-    </table>
-    <p class="muted" style="margin:10px 0 0">המים מוכנים עד 18:00. השמש נמדדת לפי כמות האנרגיה שהגיעה מהזריחה עד השקיעה. הרבה שמש: יום בהיר באביב, בקיץ ובסתיו. בינונית: יום בהיר בחורף. מעט: יום מעונן. הטמפרטורה היא המקסימום של היום.</p>
+  <section class="glass">
+    <p class="label">📅 ימים אחרונים</p>
+    <div id="days"><div class="empty">…</div></div>
   </section>
 
-  <section class="card">
-    <h2>30 הימים האחרונים</h2>
-    <div class="stats" id="stats"></div>
-  </section>
+  <div class="foot" id="stats"></div>
 
-  <section class="card">
-    <h2>יומן</h2>
-    <div id="journal"><div class="empty">טוען…</div></div>
-  </section>
-
-  <section class="card">
-    <details id="setup">
-      <summary>הגדרות וחיבור ל-Siri</summary>
-      <p class="muted">כדי להדליק ולכבות מכאן, הדף צריך מפתח גישה ל-GitHub. המפתח נשמר רק בדפדפן הזה.</p>
-      <ol>
-        <li>היכנס ל-<a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">יצירת מפתח ב-GitHub</a>.</li>
-        <li>Token name: <code>water-heater</code>. Expiration: שנה.</li>
-        <li>Repository access: <b>Only select repositories</b>, ובחר <code>yedidyasitbon.github.io</code>.</li>
-        <li>Permissions → Repository permissions → <b>Actions: Read and write</b>. לא צריך שום הרשאה אחרת.</li>
-        <li>לחץ Generate token, העתק את המפתח והדבק כאן:</li>
-      </ol>
+  <details id="setup">
+    <summary>⚙︎ הגדרות</summary>
+    <section class="glass">
+      <p>מפתח גישה ל-GitHub (נשמר רק במכשיר הזה):</p>
       <div class="row">
         <input id="token" type="password" placeholder="github_pat_…" autocomplete="off" dir="ltr">
         <button id="saveToken">שמור</button>
       </div>
       <div class="msg" id="tokenMsg"></div>
-      <p><b>Siri, הדרך הפשוטה:</b> באפליקציית <b>קיצורים</b> יוצרים קיצור עם פעולה אחת בלבד, <b>פתח URL</b>:</p>
-      <ul class="muted" style="padding-inline-start:20px">
-        <li>קיצור בשם „תדליק דוד” עם הכתובת <code>yedidyasitbon.github.io/water-heater/?heat=30</code></li>
-        <li>קיצור בשם „תכבה דוד” עם הכתובת <code>yedidyasitbon.github.io/water-heater/?off</code></li>
-      </ul>
-      <p class="muted">אפשר לשנות את 30 לכל מספר דקות. צריך שהמפתח יישמר קודם בדף הזה ב-Safari.</p>
-      <p class="muted">הדרך המתקדמת, שעובדת בלי לפתוח את Safari, מוסברת במדריך: <a href="https://github.com/yedidyasitbon/yedidyasitbon.github.io/blob/main/water-heater/README.md#siri" target="_blank" rel="noopener">איך מחברים את Siri</a>.</p>
-    </details>
-  </section>
+      <p>יצירת מפתח: <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub</a> → רק הריפו הזה → הרשאת Actions: Read and write.</p>
+      <button class="linkbtn" id="offBtn" style="width:100%">כיבוי ידני</button>
+    </section>
+  </details>
 </main>
 
 <script>
@@ -144,8 +130,10 @@ const REPO = "yedidyasitbon/yedidyasitbon.github.io";
 const WF = "water-heater.yml";
 const API = `https://api.github.com/repos/${REPO}/actions`;
 const QUICK = [15, 20, 30, 45, 60];
+const ICON = { high: "☀️", medium: "⛅", low: "🌧️" };
 const $ = (id) => document.getElementById(id);
 const token = () => localStorage.getItem("heaterToken") || "";
+const isoDay = (d) => d.toLocaleDateString("sv-SE", { timeZone: "Asia/Jerusalem" });
 
 function gh(path, opts = {}) {
   const headers = { Accept: "application/vnd.github+json" };
@@ -153,7 +141,27 @@ function gh(path, opts = {}) {
   return fetch(API + path, { ...opts, headers: { ...headers, ...(opts.headers || {}) } });
 }
 
-// ---------------------------------------------------------------- status now
+// ---------------------------------------------------------------- helpers
+function sunLevel(e) {
+  if (e.sun_level) return e.sun_level;
+  if (e.radiation != null) return e.radiation >= 4.5 ? "high" : e.radiation >= 2.5 ? "medium" : "low";
+  return e.sun_hours >= 6 ? "high" : e.sun_hours >= 3 ? "medium" : "low";
+}
+function icon(e) {
+  const l = sunLevel(e);
+  return l === "low" && e.sun_hours >= 2 ? "☁️" : ICON[l];
+}
+const fmtMin = (m) => (m === 60 ? "שעה" : m === 30 ? "½ שעה" : `${m}′`);
+function heatedMinutes(e) {
+  if (!e.on_at || e.status === "error") return 0;
+  if (e.off_at) {
+    const [a, b] = [e.on_at, e.off_at].map((t) => t.split(":").reduce((h, m) => h * 60 + +m));
+    return Math.max(0, b - a) || e.minutes || 0;
+  }
+  return e.minutes || 0;
+}
+
+// ---------------------------------------------------------------- live status
 async function activeRuns() {
   const out = [];
   for (const st of ["in_progress", "queued"]) {
@@ -162,174 +170,135 @@ async function activeRuns() {
   }
   return out;
 }
-
-function describeRun(run) {
-  const [mode, minutes] = (run.display_title || "").split(" ");
-  const since = new Date(run.run_started_at || run.created_at)
-    .toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" });
-  if (run.event === "schedule" || mode === "auto")
-    return { icon: "☀️", bg: "var(--sun-soft)", title: "התוכנית היומית פעילה",
-             sub: `מחכה לשעת ההדלקה או מחמם עכשיו. התחילה ב-${since}.` };
-  if (mode === "run" && minutes)
-    return { icon: "🔥", bg: "var(--hot-soft)", title: `מחמם: טיימר של ${minutes} דק׳`,
-             sub: `הופעל ב-${since}. הדוד ייכבה לבד בסוף הזמן.` };
-  return null;
+async function refreshLive() {
+  try {
+    const runs = await activeRuns();
+    const timer = runs.find((r) => (r.display_title || "").startsWith("run "));
+    const auto = runs.find((r) => r.event === "schedule");
+    const el = document.querySelector(".live");
+    if (!el) return;
+    if (timer) el.textContent = `מחמם · ${timer.display_title.split(" ")[1]} דק׳`;
+    else if (auto) el.textContent = new Date().getHours() < 17 ? "מחליט ב-16:55" : "בתוכנית היומית";
+    else el.textContent = "";
+  } catch {}
 }
 
-async function refreshNow() {
-  const box = $("now");
+// ---------------------------------------------------------------- data
+let entries = [];
+async function load() {
   try {
-    const runs = (await activeRuns()).map(describeRun).filter(Boolean);
-    const d = runs[0] || { icon: "💤", bg: "var(--line)", title: "אין פעולה פעילה",
-                           sub: "המערכת לא מחממת כרגע. אם הדלקת מאפליקציית Smart Life, זה לא יופיע כאן." };
-    box.innerHTML = `<div class="dot" style="background:${d.bg}">${d.icon}</div>
-      <div><b>${d.title}</b><span class="muted">${d.sub}</span></div>`;
-  } catch {
-    box.querySelector("b").textContent = "אין חיבור כרגע";
+    const r = await fetch(`log.json?t=${Date.now()}`, { cache: "no-store" });
+    if (r.ok) entries = await r.json();
+  } catch {}
+  render();
+  refreshLive();
+}
+
+function render() {
+  const autos = entries.filter((e) => e.kind === "auto" && e.sun_hours != null);
+  const last = autos[autos.length - 1];
+  const today = isoDay(new Date());
+  const yesterday = isoDay(new Date(Date.now() - 864e5));
+
+  // hero
+  if (last) {
+    const lvl = sunLevel(last);
+    document.body.className = lvl;
+    const when = last.date === today ? "היום" : last.date === yesterday ? "אתמול"
+      : new Date(last.date + "T12:00").toLocaleDateString("he-IL", { weekday: "long" });
+    const verdict = last.minutes ? `🔥 ${fmtMin(last.minutes)}` : "✓ לא צריך";
+    $("hero").innerHTML = `
+      <div class="when">${when}</div>
+      <div class="icon">${icon(last)}</div>
+      <div class="temp">${last.temp_max != null ? Math.round(last.temp_max) + "°" : ""}</div>
+      <div class="sub">☀ ${last.sun_hours} שעות שמש</div>
+      <div class="verdict">${verdict}</div>
+      <div class="live"></div>`;
+    document.querySelectorAll("#levels div").forEach((d) => d.classList.toggle("on", +d.dataset.m === (last.minutes || 0)));
+  } else {
+    $("hero").innerHTML = `<div class="when">הדוד</div><div class="icon">⛅</div>
+      <div class="sub">ההחלטה הראשונה ב-16:55</div><div class="live"></div>`;
   }
+
+  // days
+  const byDay = {};
+  for (const e of entries) (byDay[e.date] ||= []).push(e);
+  const days = Object.keys(byDay).sort().reverse().slice(0, 14);
+  $("days").innerHTML = days.length ? days.map((d) => {
+    const evs = byDay[d];
+    const a = evs.filter((e) => e.kind === "auto").pop();
+    const mins = evs.reduce((s, e) => s + heatedMinutes(e), 0);
+    const name = d === today ? "היום" : new Date(d + "T12:00").toLocaleDateString("he-IL", { weekday: "short" });
+    const fill = a ? (a.radiation != null ? a.radiation / 8 : a.sun_hours / 13) : 0;
+    return `<div class="day">
+      <span>${name}</span>
+      <span class="ic">${a ? icon(a) : "·"}</span>
+      <span class="t">${a && a.temp_max != null ? Math.round(a.temp_max) + "°" : ""}</span>
+      <div class="bar"><i style="width:${Math.min(100, fill * 100)}%"></i></div>
+      <span class="m ${mins ? "" : "zero"}">${mins ? "🔥" + mins + "′" : "—"}</span>
+    </div>`;
+  }).join("") : `<div class="empty">עוד אין נתונים</div>`;
+
+  // one-line summary
+  const since = isoDay(new Date(Date.now() - 30 * 864e5));
+  const recent = entries.filter((e) => e.date >= since);
+  const mins = recent.reduce((s, e) => s + heatedMinutes(e), 0);
+  const kwh = recent.reduce((s, e) => s + ((e.power_w ?? 2300) / 1000) * (heatedMinutes(e) / 60), 0);
+  $("stats").textContent = recent.length ? `30 יום · ${(mins / 60).toFixed(1)} שעות חימום · ~${kwh.toFixed(0)} קוט״ש` : "";
 }
 
 // ---------------------------------------------------------------- controls
-function say(text, color = "var(--muted)") { $("msg").textContent = text; $("msg").style.color = color; }
-
+function say(t) { $("msg").textContent = t; }
 async function cancelTimers() {
-  for (const run of await activeRuns()) {
+  for (const run of await activeRuns())
     if (run.event === "workflow_dispatch" && (run.display_title || "").startsWith("run "))
       await gh(`/runs/${run.id}/cancel`, { method: "POST" });
-  }
 }
-
 async function dispatch(inputs, label, source = "web") {
-  if (!token()) { say("קודם צריך להגדיר מפתח גישה, למטה בהגדרות.", "var(--hot)"); $("setup").open = true; return; }
+  if (!token()) { say("צריך מפתח גישה ⚙︎"); $("setup").open = true; return; }
   document.querySelectorAll("button").forEach((b) => (b.disabled = true));
-  say("שולח…");
+  say("…");
   try {
     await cancelTimers();
     const r = await gh(`/workflows/${WF}/dispatches`, {
-      method: "POST",
-      body: JSON.stringify({ ref: "main", inputs: { ...inputs, source } }),
+      method: "POST", body: JSON.stringify({ ref: "main", inputs: { ...inputs, source } }),
     });
-    if (r.status === 204) {
-      say(`${label}. הפקודה תגיע לדוד תוך כחצי דקה עד דקה.`, "var(--ok)");
-      setTimeout(refreshNow, 8000);
-    } else if (r.status === 401 || r.status === 403) {
-      say("המפתח לא תקין או שאין לו הרשאת Actions. בדוק בהגדרות.", "var(--hot)");
-    } else {
-      say(`שגיאה (${r.status}). נסה שוב.`, "var(--hot)");
-    }
-  } catch {
-    say("אין חיבור לאינטרנט.", "var(--hot)");
-  } finally {
-    document.querySelectorAll("button").forEach((b) => (b.disabled = false));
-  }
+    say(r.status === 204 ? `✓ ${label}` : r.status === 401 || r.status === 403 ? "מפתח לא תקין ⚙︎" : `שגיאה ${r.status}`);
+    if (r.status === 204) setTimeout(refreshLive, 8000);
+  } catch { say("אין חיבור"); }
+  finally { document.querySelectorAll("button").forEach((b) => (b.disabled = false)); }
 }
-
 function heat(min, source) {
   min = Math.round(+min);
-  if (!(min >= 1 && min <= 150)) { say("בחר בין 1 ל-150 דקות.", "var(--hot)"); return; }
-  return dispatch({ mode: "run", override_minutes: String(min) }, `מדליק ל-${min} דקות`, source);
+  if (!(min >= 1 && min <= 150)) return;
+  return dispatch({ mode: "run", override_minutes: String(min) }, `${min} דק׳`, source);
 }
 
-$("quick").innerHTML = QUICK.map((m) => `<button data-m="${m}">${m}<br><span class="muted">דק׳</span></button>`).join("");
+$("quick").innerHTML = QUICK.map((m) => `<button data-m="${m}">${m}<small>דק׳</small></button>`).join("");
 $("quick").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) heat(b.dataset.m); });
-$("customGo").onclick = () => heat($("custom").value);
-$("offBtn").onclick = () => dispatch({ mode: "off" }, "מכבה");
-
+$("offBtn").onclick = () => dispatch({ mode: "off" }, "כבוי");
 $("token").value = token() ? "••••••••" : "";
 $("saveToken").onclick = async () => {
   const v = $("token").value.trim();
   if (!v || v.startsWith("•")) return;
   localStorage.setItem("heaterToken", v);
   const r = await gh(`/workflows/${WF}`);
-  $("tokenMsg").textContent = r.ok ? "נשמר ✓ אפשר להדליק ולכבות מהדף." : "נשמר, אבל GitHub לא קיבל את המפתח. בדוק אותו.";
-  $("tokenMsg").style.color = r.ok ? "var(--ok)" : "var(--hot)";
+  $("tokenMsg").textContent = r.ok ? "✓ נשמר" : "GitHub לא קיבל את המפתח";
   $("token").value = "••••••••";
 };
 
-// ---------------------------------------------------------------- journal
-const SRC = { auto: "אוטומטי", web: "מהאתר", siri: "Siri", manual: "ידני" };
-const fmtDate = (d) => new Date(d + "T12:00").toLocaleDateString("he-IL", { weekday: "long", day: "numeric", month: "numeric" });
-
-const SUN_HE = { high: "הרבה שמש", medium: "שמש בינונית", low: "מעט שמש" };
-const TEMP_HE = { warm: "חם", mild: "נעים", cold: "קר" };
-function weatherText(e) {
-  if (!e.sun_level) return `${e.sun_hours} שעות שמש`; // entries from before the temperature rule
-  return `${SUN_HE[e.sun_level]} (${e.sun_hours} שעות, ${e.radiation} קוט״ש למ״ר) · ${TEMP_HE[e.temp_level]}, עד ${Math.round(e.temp_max)}°`;
-}
-
-function eventLine(e) {
-  const who = SRC[e.source] || e.source;
-  const power = e.power_w != null
-    ? (e.power_w < 100 ? " · הדוד לא משך חשמל (כנראה המים כבר היו חמים)" : ` · ${(e.power_w / 1000).toFixed(1)} קילוואט`)
-    : "";
-  const span = e.on_at ? `<bdi dir="ltr">${e.on_at}–${e.off_at || "?"}</bdi>` : "";
-  const fail = { error: "נכשל ❗", cancelled: "בוטל" }[e.status];
-  let tag, text;
-  if (e.kind === "auto" && e.status === "skipped") {
-    tag = ["var(--sun-soft)", "☀️ לא הודלק"];
-    text = `${weatherText(e)}. מספיק, לא צריך חימום.`;
-  } else if (e.kind === "auto") {
-    tag = ["var(--hot-soft)", `🔥 ${e.minutes} דק׳`];
-    text = `${weatherText(e)}, ולכן ${e.minutes === 60 ? "שעה" : e.minutes === 30 ? "חצי שעה" : e.minutes + " דק׳"} חימום. ${span}${power}`;
-  } else if (e.kind === "timer") {
-    tag = ["var(--hot-soft)", `🔥 ${e.minutes} דק׳`];
-    text = `טיימר ${who}. ${span}${power}`;
-  } else {
-    tag = [e.kind === "on" ? "var(--hot-soft)" : "var(--cold-soft)", e.kind === "on" ? "הדלקה" : "כיבוי"];
-    text = `${who} ב-${e.time}`;
-  }
-  if (fail) text += ` · ${fail}`;
-  const fill = e.radiation != null ? e.radiation / 8 : e.sun_hours / 13;
-  const bar = e.sun_hours != null ? `<div class="sunbar"><i style="width:${Math.min(100, fill * 100)}%"></i></div>` : "";
-  return `<div class="ev"><span class="tag" style="background:${tag[0]}">${tag[1]}</span><div style="flex:1">${text}${bar}</div></div>`;
-}
-
-async function loadJournal() {
-  let entries = [];
-  try {
-    const r = await fetch(`log.json?t=${Date.now()}`, { cache: "no-store" });
-    if (r.ok) entries = await r.json();
-  } catch {}
-  const byDay = {};
-  for (const e of entries) (byDay[e.date] ||= []).push(e);
-  const days = Object.keys(byDay).sort().reverse();
-
-  $("journal").innerHTML = days.length
-    ? days.slice(0, 60).map((d) => {
-        const evs = byDay[d];
-        const total = evs.reduce((s, e) => s + (e.on_at && e.status !== "error" ? e.minutes || 0 : 0), 0);
-        return `<div class="day"><div class="day-h"><b>${fmtDate(d)}</b>
-          <span class="muted">${total ? `סה״כ ${total} דק׳ חימום` : ""}</span></div>
-          ${evs.map(eventLine).join("")}</div>`;
-      }).join("")
-    : `<div class="empty">היומן עוד ריק. הרשומה הראשונה תופיע אחרי הריצה היומית הבאה.</div>`;
-
-  const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
-  const recent = entries.filter((e) => e.date >= since);
-  const heated = recent.filter((e) => e.on_at && e.status !== "error");
-  const minutes = heated.reduce((s, e) => s + (e.minutes || 0), 0);
-  const kwh = heated.reduce((s, e) => s + ((e.power_w ?? 2500) / 1000) * ((e.minutes || 0) / 60), 0);
-  const sunnyDays = recent.filter((e) => e.kind === "auto" && e.status === "skipped").length;
-  $("stats").innerHTML = `
-    <div><b>${(minutes / 60).toFixed(1)}</b><span class="muted">שעות חימום</span></div>
-    <div><b>${kwh.toFixed(0)}</b><span class="muted">קוט״ש (הערכה)</span></div>
-    <div><b>${sunnyDays}</b><span class="muted">ימים בלי חימום</span></div>`;
-}
-
 // Links for Siri / Shortcuts: ?heat=20 turns on for 20 minutes, ?off turns off.
-// The parameter is removed right away, so reopening the tab does not repeat the command.
 (function handleLink() {
   const q = new URLSearchParams(location.search);
   if (!q.has("heat") && !q.has("off")) return;
   history.replaceState(null, "", location.pathname);
-  if (q.has("off")) dispatch({ mode: "off" }, "מכבה", "siri");
+  if (q.has("off")) dispatch({ mode: "off" }, "כבוי", "siri");
   else heat(q.get("heat"), "siri");
 })();
 
-refreshNow();
-loadJournal();
-setInterval(refreshNow, 30000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { refreshNow(); loadJournal(); } });
+load();
+setInterval(refreshLive, 30000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 </script>
 </body>
 </html>
