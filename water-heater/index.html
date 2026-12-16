@@ -126,7 +126,13 @@
         <button id="saveToken">שמור</button>
       </div>
       <div class="msg" id="tokenMsg"></div>
-      <p class="muted">חיבור ל-Siri מוסבר במדריך: <a href="https://github.com/yedidyasitbon/yedidyasitbon.github.io/blob/main/water-heater/README.md#siri" target="_blank" rel="noopener">איך מחברים את Siri</a>.</p>
+      <p><b>Siri, הדרך הפשוטה:</b> באפליקציית <b>קיצורים</b> יוצרים קיצור עם פעולה אחת בלבד, <b>פתח URL</b>:</p>
+      <ul class="muted" style="padding-inline-start:20px">
+        <li>קיצור בשם „תדליק דוד” עם הכתובת <code>yedidyasitbon.github.io/water-heater/?heat=30</code></li>
+        <li>קיצור בשם „תכבה דוד” עם הכתובת <code>yedidyasitbon.github.io/water-heater/?off</code></li>
+      </ul>
+      <p class="muted">אפשר לשנות את 30 לכל מספר דקות. צריך שהמפתח יישמר קודם בדף הזה ב-Safari.</p>
+      <p class="muted">הדרך המתקדמת, שעובדת בלי לפתוח את Safari, מוסברת במדריך: <a href="https://github.com/yedidyasitbon/yedidyasitbon.github.io/blob/main/water-heater/README.md#siri" target="_blank" rel="noopener">איך מחברים את Siri</a>.</p>
     </details>
   </section>
 </main>
@@ -191,7 +197,7 @@ async function cancelTimers() {
   }
 }
 
-async function dispatch(inputs, label) {
+async function dispatch(inputs, label, source = "web") {
   if (!token()) { say("קודם צריך להגדיר מפתח גישה, למטה בהגדרות.", "var(--hot)"); $("setup").open = true; return; }
   document.querySelectorAll("button").forEach((b) => (b.disabled = true));
   say("שולח…");
@@ -199,7 +205,7 @@ async function dispatch(inputs, label) {
     await cancelTimers();
     const r = await gh(`/workflows/${WF}/dispatches`, {
       method: "POST",
-      body: JSON.stringify({ ref: "main", inputs: { ...inputs, source: "web" } }),
+      body: JSON.stringify({ ref: "main", inputs: { ...inputs, source } }),
     });
     if (r.status === 204) {
       say(`${label}. הפקודה תגיע לדוד תוך כחצי דקה עד דקה.`, "var(--ok)");
@@ -216,10 +222,10 @@ async function dispatch(inputs, label) {
   }
 }
 
-function heat(min) {
+function heat(min, source) {
   min = Math.round(+min);
   if (!(min >= 1 && min <= 150)) { say("בחר בין 1 ל-150 דקות.", "var(--hot)"); return; }
-  dispatch({ mode: "run", override_minutes: String(min) }, `מדליק ל-${min} דקות`);
+  return dispatch({ mode: "run", override_minutes: String(min) }, `מדליק ל-${min} דקות`, source);
 }
 
 $("quick").innerHTML = QUICK.map((m) => `<button data-m="${m}">${m}<br><span class="muted">דק׳</span></button>`).join("");
@@ -299,6 +305,16 @@ async function loadJournal() {
     <div><b>${kwh.toFixed(0)}</b><span class="muted">קוט״ש (הערכה)</span></div>
     <div><b>${sunnyDays}</b><span class="muted">ימים בלי חימום</span></div>`;
 }
+
+// Links for Siri / Shortcuts: ?heat=20 turns on for 20 minutes, ?off turns off.
+// The parameter is removed right away, so reopening the tab does not repeat the command.
+(function handleLink() {
+  const q = new URLSearchParams(location.search);
+  if (!q.has("heat") && !q.has("off")) return;
+  history.replaceState(null, "", location.pathname);
+  if (q.has("off")) dispatch({ mode: "off" }, "מכבה", "siri");
+  else heat(q.get("heat"), "siri");
+})();
 
 refreshNow();
 loadJournal();
