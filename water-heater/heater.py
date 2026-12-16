@@ -4,7 +4,7 @@ Smart water heater: turns the boiler on via Tuya / Smart Life, for longer or sho
 depending on how much sun there was today.
 
 Flow:
-  1. Ask Open-Meteo how much solar radiation fell today at the home's location (up to now).
+  1. Ask Open-Meteo how many hours of sunshine there are today, sunrise to sunset.
   2. Pick the heating duration from HEATING_TABLE.
   3. Wait until (READY_BY - duration), turn the switch on, wait, turn it off.
 
@@ -35,19 +35,15 @@ from zoneinfo import ZoneInfo
 TZ = ZoneInfo("Asia/Jerusalem")
 
 # ---------------------------------------------------------------------------
-# Heating table: solar radiation collected today (kWh per m², horizontal) -> minutes.
-# Tuned for a typical Israeli setup: 120-150 L tank, 2.5 kW element, 2 solar collectors.
-# Reference: a clear winter day in Israel gives about 3-3.5, a clear summer day 7-8,
-# a rainy day under 1.
-# Edit these numbers after a week or two according to how the water feels.
+# Heating table: hours of sunshine today, sunrise to sunset -> minutes.
+# Tuned for a small household (2 adults + baby), 120-150 L tank, 2.5 kW element.
+# Reference: a clear winter day in Israel has ~9-10 h of sun, a clear summer day 12-13 h.
 # ---------------------------------------------------------------------------
 HEATING_TABLE = [
-    # (radiation at least, minutes)
-    (4.5, 0),    # sunny day (most of the year) - the sun is enough
-    (3.0, 20),   # clear winter day - a short top-up
-    (2.0, 40),   # partly cloudy
-    (1.0, 60),   # mostly cloudy
-    (0.0, 90),   # rainy / overcast all day
+    # (sunshine hours at least, minutes)
+    (6, 0),     # sunny day - the sun is enough
+    (3, 30),    # partly cloudy
+    (0, 60),    # cloudy / rainy
 ]
 MAX_MINUTES = 150  # safety cap
 
@@ -75,13 +71,17 @@ def env(name, default=None, required=False):
 
 
 # --------------------------------------------------------------------------- weather
-def solar_today(lat, lon):
-    """Return (radiation kWh/m² so far today, sunshine hours forecast for the whole day)."""
+def sunshine_today(lat, lon):
+    """Return (sunshine hours sunrise->sunset, of which already passed, sunset time).
+
+    Open-Meteo gives seconds of sunshine for every hour. Hours that already passed
+    are estimated from satellite/model data; the hours left until sunset are forecast.
+    """
     q = urllib.parse.urlencode({
         "latitude": lat,
         "longitude": lon,
-        "hourly": "shortwave_radiation",
-        "daily": "sunshine_duration",
+        "hourly": "sunshine_duration",
+        "daily": "sunset",
         "timezone": "Asia/Jerusalem",
         "forecast_days": 1,
     })
@@ -89,18 +89,21 @@ def solar_today(lat, lon):
         data = json.load(r)
 
     now = datetime.now(TZ).replace(tzinfo=None)
-    total_wh = 0.0
-    for t, w in zip(data["hourly"]["time"], data["hourly"]["shortwave_radiation"]):
-        # Each value is the mean W/m² over the hour that ENDS at t.
-        if w is not None and datetime.fromisoformat(t) <= now:
-            total_wh += w
-    sunshine_h = (data["daily"]["sunshine_duration"][0] or 0) / 3600
-    return total_wh / 1000, sunshine_h
+    total = so_far = 0.0
+    for t, sec in zip(data["hourly"]["time"], data["hourly"]["sunshine_duration"]):
+        if not sec:
+            continue  # night hours are 0 anyway
+        total += sec
+        # Each value covers the hour that ENDS at t.
+        if datetime.fromisoformat(t) <= now:
+            so_far += sec
+    sunset = datetime.fromisoformat(data["daily"]["sunset"][0])
+    return total / 3600, so_far / 3600, sunset
 
 
-def minutes_for(radiation):
+def minutes_for(sun_hours):
     for threshold, minutes in HEATING_TABLE:
-        if radiation >= threshold:
+        if sun_hours >= threshold:
             return minutes
     return HEATING_TABLE[-1][1]
 
@@ -191,11 +194,11 @@ def main():
         minutes = int(override)
         log(f"Manual duration: {minutes} minutes")
     else:
-        radiation, sunshine = solar_today(env("HOME_LAT", required=True),
-                                          env("HOME_LON", required=True))
-        minutes = minutes_for(radiation)
-        log(f"Solar radiation today so far: {radiation:.2f} kWh/m²  "
-            f"(sunshine for the day: {sunshine:.1f} h)")
+        total, so_far, sunset = sunshine_today(env("HOME_LAT", required=True),
+                                               env("HOME_LON", required=True))
+        minutes = minutes_for(total)
+        log(f"Sunshine today until sunset ({sunset:%H:%M}): {total:.1f} h "
+            f"({so_far:.1f} h already, {total - so_far:.1f} h forecast for the rest)")
         log(f"Recommended heating: {minutes} minutes")
     minutes = max(0, min(minutes, MAX_MINUTES))
 
