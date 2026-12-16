@@ -1,4 +1,5 @@
 name: Smart water heater
+run-name: "${{ github.event_name == 'schedule' && 'auto' || format('{0} {1} {2}', inputs.mode, inputs.override_minutes, inputs.source) }}"
 
 on:
   schedule:
@@ -15,10 +16,18 @@ on:
       override_minutes:
         description: "Force heating minutes (empty = automatic by sun)"
         required: false
+      source:
+        description: "Who asked (shown in the journal): manual / web / siri"
+        required: false
+        default: manual
 
+# The daily automatic run never overlaps itself; manual commands run right away.
 concurrency:
-  group: water-heater
+  group: water-heater-${{ github.event_name == 'schedule' && 'auto' || github.run_id }}
   cancel-in-progress: false
+
+permissions:
+  contents: write  # to save the journal (water-heater/log.json)
 
 jobs:
   heat:
@@ -33,6 +42,7 @@ jobs:
         env:
           MODE: ${{ inputs.mode || 'run' }}
           OVERRIDE_MINUTES: ${{ inputs.override_minutes }}
+          SOURCE: ${{ inputs.source }}
           TUYA_ACCESS_ID: ${{ secrets.TUYA_ACCESS_ID }}
           TUYA_ACCESS_SECRET: ${{ secrets.TUYA_ACCESS_SECRET }}
           TUYA_DEVICE_ID: ${{ secrets.TUYA_DEVICE_ID }}
@@ -42,3 +52,32 @@ jobs:
           SWITCH_CODE: ${{ vars.SWITCH_CODE }}
           READY_BY: ${{ vars.READY_BY }}
         run: python water-heater/heater.py
+      - name: Save journal
+        if: always()
+        run: |
+          git diff --quiet -- water-heater/log.json 2>/dev/null && [ -z "$(git ls-files --others -- water-heater/log.json)" ] && exit 0
+          cp water-heater/log.json "$RUNNER_TEMP/new.json"
+          git config user.name "water-heater-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            git fetch -q --depth=1 origin "$GITHUB_REF_NAME"
+            git reset -q --hard FETCH_HEAD
+            # Merge: entries already on the branch + the entry this run added.
+            python - "$RUNNER_TEMP/new.json" <<'EOF'
+          import json, sys
+          path = "water-heater/log.json"
+          try:
+              cur = json.load(open(path, encoding="utf-8"))
+          except (FileNotFoundError, ValueError):
+              cur = []
+          new = json.load(open(sys.argv[1], encoding="utf-8"))
+          if new and new[-1] not in cur:
+              cur.append(new[-1])
+          json.dump(cur[-400:], open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+          EOF
+            git add water-heater/log.json
+            git commit -qm "Water heater journal: $(date -u +%F)" || exit 0
+            git push -q origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep $((i * 5))
+          done
+          exit 1

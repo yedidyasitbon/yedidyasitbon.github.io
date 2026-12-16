@@ -18,12 +18,16 @@ Environment variables (set as GitHub Secrets / Variables):
   READY_BY        time the water should be hot, HH:MM, Israel time (default 18:00)
   MODE            run (default) | dry-run | status | on | off
   OVERRIDE_MINUTES  force a duration (manual run), empty = automatic
+  SOURCE          who asked (shown in the journal): auto | manual | web | siri
+
+Every real run appends an entry to log.json, which the web app (index.html) shows.
 """
 
 import hashlib
 import hmac
 import json
 import os
+import signal
 import sys
 import time
 import urllib.parse
@@ -167,10 +171,51 @@ class Tuya:
         raise RuntimeError("Could not control the switch")
 
 
+# --------------------------------------------------------------------------- journal
+LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "log.json")
+LOG_KEEP = 400  # entries
+
+
+def write_log(entry):
+    """Append one entry to log.json (read by the web app). Never raises."""
+    try:
+        try:
+            with open(LOG_FILE, encoding="utf-8") as f:
+                entries = json.load(f)
+        except (FileNotFoundError, ValueError):
+            entries = []
+        entries.append(entry)
+        with open(LOG_FILE, "w", encoding="utf-8") as f:
+            json.dump(entries[-LOG_KEEP:], f, ensure_ascii=False, indent=1)
+        log("Journal updated.")
+    except Exception as e:  # noqa: BLE001
+        log(f"Could not write journal: {e}")
+
+
+def read_power(tuya, device):
+    """Heater power in watts right now (None if the switch does not report it)."""
+    try:
+        for dp in tuya.status(device):
+            if dp["code"] == "cur_power":
+                return round(dp["value"] / 10)  # Tuya reports 0.1 W units
+    except Exception as e:  # noqa: BLE001
+        log(f"Could not read power: {e}")
+    return None
+
+
+def _terminate(*_):
+    # GitHub sends SIGTERM when a run is cancelled: exit through the finally blocks
+    # so the heater is switched off and the journal is written.
+    raise SystemExit("cancelled")
+
+
 # --------------------------------------------------------------------------- main
 def main():
+    signal.signal(signal.SIGTERM, _terminate)
+    signal.signal(signal.SIGINT, _terminate)
     mode = env("MODE", "run")
     dry = mode == "dry-run"
+    source = env("SOURCE") or ("auto" if env("GITHUB_EVENT_NAME") == "schedule" else "manual")
 
     tuya = device = None
     code = env("SWITCH_CODE", "switch_1")
@@ -185,29 +230,45 @@ def main():
         for dp in tuya.status(device):
             print(f"   {dp['code']} = {dp['value']}")
         return
+
+    now = datetime.now(TZ)
+    entry = {"date": f"{now:%Y-%m-%d}", "time": f"{now:%H:%M}", "source": source,
+             "kind": mode, "status": "error", "run": env("GITHUB_RUN_ID", "")}
+
     if mode in ("on", "off"):
-        tuya.switch(device, code, mode == "on")
+        try:
+            tuya.switch(device, code, mode == "on")
+            entry["status"] = mode
+        finally:
+            write_log(entry)
         return
 
     override = env("OVERRIDE_MINUTES")
     if override is not None:
         minutes = int(override)
+        entry["kind"] = "timer"
         log(f"Manual duration: {minutes} minutes")
     else:
+        entry["kind"] = "auto"
         total, so_far, sunset = sunshine_today(env("HOME_LAT", required=True),
                                                env("HOME_LON", required=True))
         minutes = minutes_for(total)
+        entry.update(sun_hours=round(total, 1), sun_forecast=round(total - so_far, 1),
+                     sunset=f"{sunset:%H:%M}")
         log(f"Sunshine today until sunset ({sunset:%H:%M}): {total:.1f} h "
             f"({so_far:.1f} h already, {total - so_far:.1f} h forecast for the rest)")
         log(f"Recommended heating: {minutes} minutes")
     minutes = max(0, min(minutes, MAX_MINUTES))
+    entry["minutes"] = minutes
 
     if minutes == 0:
         log("Enough sun today - the heater stays off.")
+        if not dry:
+            entry["status"] = "skipped"
+            write_log(entry)
         return
 
     hh, mm = map(int, env("READY_BY", "18:00").split(":"))
-    now = datetime.now(TZ)
     ready = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
     start = ready - timedelta(minutes=minutes)
     wait = (start - now).total_seconds()
@@ -223,12 +284,30 @@ def main():
         log("DRY RUN - nothing was switched.")
         return
 
-    time.sleep(wait)
-    tuya.switch(device, code, True)
+    switched_on = False
     try:
-        time.sleep(minutes * 60)
+        time.sleep(wait)
+        tuya.switch(device, code, True)
+        switched_on = True
+        entry["on_at"] = f"{datetime.now(TZ):%H:%M}"
+        time.sleep(15)
+        entry["power_w"] = read_power(tuya, device)
+        log(f"Heater power: {entry['power_w']} W")
+        time.sleep(max(0, minutes * 60 - 15))
+        entry["status"] = "done"
+    except (SystemExit, KeyboardInterrupt):
+        entry["status"] = "cancelled"
+        log("Run was cancelled.")
     finally:
-        tuya.switch(device, code, False)
+        try:
+            if switched_on:
+                tuya.switch(device, code, False)
+                entry["off_at"] = f"{datetime.now(TZ):%H:%M}"
+        except Exception:  # noqa: BLE001
+            entry["status"] = "error"
+            raise
+        finally:
+            write_log(entry)
     log("Done.")
 
 
