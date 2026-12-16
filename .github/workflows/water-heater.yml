@@ -10,7 +10,7 @@ on:
       mode:
         description: "run = normal | dry-run = check only | status = show device codes | on / off = manual"
         type: choice
-        options: [dry-run, run, status, on, off]
+        options: [dry-run, run, status, "on", "off"]
         default: dry-run
       override_minutes:
         description: "Force heating minutes (empty = automatic by sun)"
