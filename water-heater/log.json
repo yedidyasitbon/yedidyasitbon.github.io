@@ -1,1 +1,22 @@
-[]
+[
+ {
+  "date": "2026-12-16",
+  "time": "19:27",
+  "source": "web",
+  "kind": "off",
+  "status": "off",
+  "run": "49859163827"
+ },
+ {
+  "date": "2026-12-16",
+  "time": "19:27",
+  "source": "web",
+  "kind": "timer",
+  "status": "done",
+  "run": "49859186892",
+  "minutes": 3,
+  "on_at": "19:27",
+  "power_w": 2187,
+  "off_at": "19:30"
+ }
+]
