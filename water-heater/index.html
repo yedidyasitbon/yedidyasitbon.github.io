@@ -60,6 +60,10 @@
   button:active { transform: scale(.94); background: rgba(255,255,255,.35); }
   button:disabled { opacity: .4; }
   .linkbtn { background: none; border-radius: 0; aspect-ratio: auto; font-size: 14px; opacity: .8; padding: 10px 0 0; text-decoration: underline; }
+  .custom { display: flex; gap: 8px; margin-top: 10px; }
+  .custom input { text-align: center; font-size: 18px; background: rgba(255,255,255,.2); color: #fff; }
+  .custom input::placeholder { color: rgba(255,255,255,.7); }
+  .custom button { border-radius: 14px; aspect-ratio: auto; padding: 0 22px; font-size: 20px; }
   .msg { text-align: center; font-size: 14px; min-height: 1.3em; margin-top: 8px; }
 
   /* days */
@@ -100,6 +104,10 @@
   <section class="glass">
     <p class="label">🔥 הדלקה עכשיו</p>
     <div class="btns" id="quick"></div>
+    <div class="custom">
+      <input id="custom" type="number" inputmode="numeric" min="1" max="150" placeholder="דקות">
+      <button id="customGo">🔥</button>
+    </div>
     <div class="msg" id="msg"></div>
   </section>
 
@@ -270,12 +278,14 @@ async function dispatch(inputs, label, source = "web") {
 }
 function heat(min, source) {
   min = Math.round(+min);
-  if (!(min >= 1 && min <= 150)) return;
+  if (!(min >= 1 && min <= 150)) { say("1–150 דק׳"); return; }
   return dispatch({ mode: "run", override_minutes: String(min) }, `${min} דק׳`, source);
 }
 
 $("quick").innerHTML = QUICK.map((m) => `<button data-m="${m}">${m}<small>דק׳</small></button>`).join("");
 $("quick").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) heat(b.dataset.m); });
+$("customGo").onclick = () => { heat($("custom").value); $("custom").blur(); };
+$("custom").addEventListener("keydown", (e) => { if (e.key === "Enter") $("customGo").click(); });
 $("offBtn").onclick = () => dispatch({ mode: "off" }, "כבוי");
 $("token").value = token() ? "••••••••" : "";
 $("saveToken").onclick = async () => {
