@@ -42,5 +42,17 @@
   "on_at": "20:34",
   "power_w": 2268,
   "off_at": "20:37"
+ },
+ {
+  "date": "2026-12-16",
+  "time": "22:56",
+  "source": "siri",
+  "kind": "timer",
+  "status": "done",
+  "run": "49902769255",
+  "minutes": 4,
+  "on_at": "22:56",
+  "power_w": 2353,
+  "off_at": "23:00"
  }
 ]
