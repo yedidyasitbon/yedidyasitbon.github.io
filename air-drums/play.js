@@ -8,11 +8,11 @@ const cam = $('cam'), fx = $('fx'), ctx = fx.getContext('2d');
 
 // ---------- settings ----------
 const DEF = {
-  mode: 'sticks', kitAlpha: 0.32, camDim: 0.8, sens: 1, feet: true, facing: 'user', mirror: true,
+  mode: 'hands', kitAlpha: 0.32, camDim: 0.8, sens: 1, feet: false, facing: 'user', mirror: true,
   vol: 1, showTrack: true, color: { h: 325, s: 0.45, v: 0.35, tol: 16, css: '#ff3fa4' },
 };
-const S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('airdrums.live') || '{}'));
-const save = () => localStorage.setItem('airdrums.live', JSON.stringify(S));
+const S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('airdrums.live2') || '{}'));
+const save = () => localStorage.setItem('airdrums.live2', JSON.stringify(S));
 
 // ---------- kit layout (normalized screen coords; r relative to the short side) ----------
 const CYMBALS = new Set(['crash', 'ride', 'hhc']);
@@ -74,6 +74,8 @@ function padAt(x, y, tolerance = 1.5) {
 // ---------- drawing ----------
 const flash = {};   // id -> time of last hit
 const marks = [];   // tracked points to draw [{x,y,c}]
+const strokes = []; // recent detected strokes {x,y,t,ok}
+let lastStroke = 0, lastSeen = 0, startedAt = 0;
 function shade(hex, f) {
   const n = parseInt(hex.slice(1), 16);
   const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(Math.min(255, v * f)));
@@ -145,6 +147,12 @@ function render() {
   if (S.camDim < 1) { ctx.fillStyle = `rgba(0,0,0,${1 - S.camDim})`; ctx.fillRect(0, 0, W, H); }
   const k = kit();
   for (const id of ORDER) if (k[id]) drawPad(id, k[id], now, editing, selected === id);
+  for (const s of strokes) {
+    const age = now - s.t; if (age > 0.4) continue;
+    ctx.beginPath(); ctx.arc(s.x, s.y, 10 + 40 * age, 0, Math.PI * 2);
+    ctx.lineWidth = 3; ctx.strokeStyle = s.ok ? `rgba(255,255,255,${1 - age / 0.4})` : `rgba(255,80,80,${1 - age / 0.4})`; ctx.stroke();
+  }
+  drawBanner(now);
   if (S.showTrack) {
     for (const m of marks) {
       ctx.beginPath(); ctx.arc(m.x, m.y, 9, 0, Math.PI * 2);
@@ -153,8 +161,27 @@ function render() {
   }
 }
 
+// big on-screen hint when nothing is being tracked
+function drawBanner(now) {
+  if (editing || picking || !startedAt || now - startedAt < 2.5) return;
+  let msg = null;
+  if (S.mode === 'sticks' && now - lastSeen > 2) msg = ['לא רואה את קצות המקלות', 'צריך סלוטייפ צבעוני על הקצוות ו-⚙︎ ← ללמד צבע, או לעבור ל-✋ ידיים'];
+  else if (S.mode === 'hands' && !pose) msg = ['טוען זיהוי תנועה…', ''];
+  else if (S.mode === 'hands' && now - lastSeen > 2) msg = ['לא רואה את הידיים', 'התרחקו מהטלפון כך שהכתפיים והידיים ייראו במלואן'];
+  if (!msg) return;
+  ctx.save();
+  ctx.font = '800 22px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = Math.min(W - 30, Math.max(ctx.measureText(msg[0]).width, msg[1].length * 8) + 40);
+  ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.beginPath(); ctx.roundRect(W / 2 - w / 2, H * 0.14, w, msg[1] ? 78 : 50, 14); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillText(msg[0], W / 2, H * 0.14 + 25);
+  if (msg[1]) { ctx.font = '500 14px system-ui'; ctx.fillStyle = '#e6d3a3'; ctx.fillText(msg[1], W / 2, H * 0.14 + 56, w - 20); }
+  ctx.restore();
+}
+
 // ---------- hits ----------
 function hit(id, vel) {
+  const nowS = performance.now() / 1000;
+  if (nowS - (flash[id] ?? -9) < 0.04) return;   // two hands on the same drum at once = one hit
   if (window.__hits) window.__hits.push([id, vel, +performance.now().toFixed(0)]);
   Snd.playDrum(id, vel);
   flash[id] = performance.now() / 1000;
@@ -247,21 +274,26 @@ function sampleColorAt(sx, sy) {
 
 // ---------- tracking state ----------
 const STICK_P = { on: 0.9, depth: 0.035, release: 0.5 };   // units: screen heights
-const HAND_P = { on: 0.7, depth: 0.03, release: 0.5 };
+const HAND_P = { on: 0.55, depth: 0.025, release: 0.55 };
 let sticks = [], hands = {}, feetDet = null;
 function newStick() { return { tr: new C.Tracker(false, STICK_P), pos: null, seen: 0 }; }
 function resetTrackers() {
   sticks = [newStick(), newStick()];
   hands = { L: new C.Tracker(false, HAND_P), R: new C.Tracker(false, HAND_P) };
-  feetDet = new C.Detector({ handSens: 1e-6, footSens: S.sens, feet: true, flip: false, zones: C.DEFAULT_ZONES });
+  feetDet = new C.Detector({ handSens: 1e-6, footSens: S.sens, feet: true, flip: false, zones: C.DEFAULT_ZONES,
+    footP: { on: 1.6, depth: 0.09, release: 0.35 }, footVis: 0.6 });
 }
 resetTrackers();
 
 function feedPoint(tr, t, x, y) {
   const h = tr.feed(t, y / H, S.sens, x / W);
   if (!h) return;
-  const id = padAt(h.u * W, h.v * H);
+  const sx = h.u * W, sy = h.v * H;
+  const id = padAt(sx, sy, S.mode === 'hands' ? 3 : 2);
+  strokes.push({ x: sx, y: sy, t, ok: !!id });
+  if (strokes.length > 12) strokes.shift();
   if (id) hit(id, h.vel);
+  lastStroke = t;
 }
 
 function processSticks(t) {
@@ -284,7 +316,7 @@ function processSticks(t) {
   sticks.forEach((s, i) => {
     const p = assign[i];
     if (!p) { if (t - s.seen > 0.15) s.tr.reset(); return; }
-    s.pos = p; s.seen = t;
+    s.pos = p; s.seen = t; lastSeen = t;
     marks.push({ x: p.x, y: p.y, c: S.color.css });
     feedPoint(s.tr, t, p.x, p.y);
   });
@@ -301,7 +333,8 @@ function processPose(t, lm, withHands) {
     let x = 0, y = 0, vis = 1;
     for (const i of idx) { x += lm[i * 3]; y += lm[i * 3 + 1]; vis = Math.min(vis, lm[i * 3 + 2]); }
     if (vis < 0.4) { hands[key].reset(); continue; }
-    const p = v2s(x / 3, y / 3);
+    const p = v2s(x / 3 / cam.videoWidth, y / 3 / cam.videoHeight);
+    lastSeen = t;
     marks.push({ x: p.x, y: p.y, c: key === 'L' ? '#2ec4d6' : '#ff7a1a' });
     feedPoint(hands[key], t, p.x, p.y);
   }
@@ -504,6 +537,7 @@ $('go').onclick = async () => {
     return;
   }
   $('start').classList.add('hidden'); $('top').classList.remove('hidden');
+  startedAt = performance.now() / 1000;
   render(); schedule();
   renderSamples();
   if (S.mode === 'hands' || S.feet) loadPose();

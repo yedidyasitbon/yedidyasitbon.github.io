@@ -141,7 +141,7 @@ export class Detector {
   constructor(cfg) {
     this.cfg = cfg;
     this.body = new BodyFrame();
-    this.tr = { LH: new Tracker(false), RH: new Tracker(false), LF: new Tracker(true), RF: new Tracker(true) };
+    this.tr = { LH: new Tracker(false), RH: new Tracker(false), LF: new Tracker(true, cfg.footP), RF: new Tracker(true, cfg.footP) };
     this.pos = {};
   }
   feed(t, lm) {
@@ -154,7 +154,7 @@ export class Detector {
     for (const [key, idx] of limbs) {
       const p = avgPoint(lm, idx);
       const tr = this.tr[key];
-      if (p.vis < 0.35) { tr.reset(); delete this.pos[key]; continue; }
+      if (p.vis < (key[1] === 'F' && c.footVis ? c.footVis : 0.35)) { tr.reset(); delete this.pos[key]; continue; }
       const b = toBody(f, c.flip, p.x, p.y);
       this.pos[key] = { ...b, x: p.x, y: p.y };
       const isFoot = key[1] === 'F';
