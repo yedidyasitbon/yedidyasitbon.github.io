@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>תופים באוויר</title>
+<meta name="description" content="מתופפים באוויר מול המצלמה, ומקבלים קובץ MIDI של תופים.">
+<meta name="theme-color" content="#17231e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="תופים באוויר">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{
+  --bg:#17231e; --bg2:#22342c; --bg3:#1d2b25; --line:rgba(255,255,255,.12);
+  --fg:#f1efe6; --mute:#b5bfb7; --dim:#86958c; --accent:#e6d3a3; --mg:#ff7a1a; --rec:#ff3b30; --ok:#5be35b;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) calc(env(safe-area-inset-bottom) + 24px) env(safe-area-inset-left);
+  -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;touch-action:manipulation}
+.wrap{max-width:860px;margin:0 auto;padding:0 14px}
+header{padding:18px 0 10px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+h1{font-size:24px;font-weight:800;letter-spacing:-.01em}
+h1 b{color:var(--mg)}
+header p{color:var(--mute);font-size:14px}
+.card{background:var(--bg3);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+.card h2{font-size:15px;font-weight:700;color:var(--accent);margin-bottom:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-weight:600;font-size:15px;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:46px}
+.btn:active{transform:scale(.97)}
+.btn.big{flex:1 1 140px;padding:16px;font-size:16px}
+.btn.primary{background:var(--mg);border-color:var(--mg);color:#1a0d00}
+.btn.rec{background:var(--rec);border-color:var(--rec);color:#fff}
+.btn.on{background:var(--accent);color:#17231e;border-color:var(--accent)}
+.btn.sm{min-height:38px;padding:6px 11px;font-size:14px}
+.btn[disabled]{opacity:.4;pointer-events:none}
+.hidden{display:none!important}
+#stageBox{display:flex;justify-content:center}
+#stage{position:relative;background:#000;border-radius:14px;overflow:hidden;width:100%;aspect-ratio:16/9}
+#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
+#stage.mirror video,#stage.mirror canvas{transform:scaleX(-1)}
+#stage .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim);font-size:14px;text-align:center;padding:20px}
+#overlay{touch-action:none}
+#stage.calib #overlay{outline:2px dashed var(--accent);outline-offset:-2px}
+.status{font-size:14px;color:var(--mute);margin-top:8px;min-height:21px}
+.bar{height:6px;background:var(--bg2);border-radius:3px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;width:0;background:var(--mg);transition:width .15s}
+label.chk{display:flex;align-items:center;gap:8px;font-size:15px;padding:6px 0}
+label.chk input{width:20px;height:20px;accent-color:var(--mg)}
+.field{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute);flex:1 1 140px}
+.field input[type=range]{width:100%;accent-color:var(--mg)}
+.field select,.num{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:9px;font-size:16px;color:var(--fg)}
+.num{width:84px;text-align:center;font-family:var(--mono);direction:ltr}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 14px}
+details summary{cursor:pointer;font-weight:700;color:var(--accent);font-size:15px;list-style:none}
+details summary::before{content:"⚙︎ "}
+details[open] summary{margin-bottom:10px}
+.stats{font-size:14px;color:var(--mute)}
+.stats b{color:var(--fg)}
+.seg{display:inline-flex;background:var(--bg2);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{padding:9px 12px;font-size:14px;font-weight:600;min-height:40px}
+.seg button.on{background:var(--accent);color:#17231e}
+/* step grid */
+#gridOuter{display:flex;direction:ltr;margin-top:12px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#111a16}
+#gridLabels{flex:0 0 78px;border-right:1px solid var(--line)}
+#gridLabels div{height:28px;display:flex;align-items:center;gap:6px;padding:0 6px;font-size:12px;white-space:nowrap;overflow:hidden;direction:rtl;justify-content:flex-end}
+#gridLabels i{width:8px;height:8px;border-radius:50%;flex:0 0 8px}
+#gridWrap{flex:1;overflow-x:auto;overflow-y:hidden;position:relative;-webkit-overflow-scrolling:touch}
+#gridCanvas{position:sticky;left:0;display:block}
+#gridSpacer{height:1px}
+.hint{font-size:13px;color:var(--dim);margin-top:6px}
+.tips{font-size:14px;color:var(--mute)}
+.tips li{margin:4px 18px 4px 0}
+.mono{font-family:var(--mono);direction:ltr;unicode-bidi:isolate}
+footer{color:var(--dim);font-size:12px;text-align:center;margin-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>תופים <b>באוויר</b></h1>
+    <p>מתופפים מול המצלמה ומקבלים קובץ MIDI</p>
+  </header>
+
+  <section class="card">
+    <h2>1. מקור</h2>
+    <div class="row">
+      <label class="btn big primary" for="file">📁 בחירת סרטון</label>
+      <input id="file" type="file" accept="video/*" class="hidden">
+      <button class="btn big" id="liveBtn">🎥 מצלמה חיה</button>
+    </div>
+  </section>
+
+  <section class="card" id="stageCard">
+    <div id="stageBox"><div id="stage">
+      <video id="video" playsinline muted preload="auto"></video>
+      <canvas id="overlay"></canvas>
+      <div class="empty" id="empty">בוחרים סרטון או פותחים מצלמה.<br>צריך לראות את כל הגוף, כולל הרגליים.</div>
+    </div></div>
+    <div class="bar hidden" id="progBar"><i id="prog"></i></div>
+    <div class="status" id="status"></div>
+
+    <div class="row hidden" id="fileCtl" style="margin-top:8px">
+      <button class="btn primary" id="analyzeBtn">▶︎ ניתוח הסרטון</button>
+      <button class="btn hidden" id="cancelBtn">ביטול</button>
+      <button class="btn sm" id="reviewBtn" disabled>▶︎ צפייה עם הסימונים</button>
+    </div>
+
+    <div class="hidden" id="liveCtl" style="margin-top:8px">
+      <div class="row">
+        <button class="btn rec" id="recBtn">● הקלטה</button>
+        <button class="btn sm" id="flipCamBtn">🔄 מצלמה</button>
+        <button class="btn sm" id="metroBtn">🎵 מטרונום</button>
+        <span class="row" style="gap:4px"><input class="num" id="metroBpm" type="number" min="40" max="240" value="100"><span class="stats">BPM</span></span>
+      </div>
+      <div class="hint">אפשר לתופף גם בלי להקליט, רק כדי לשמוע. הקלטה מתחילה עם ספירה של תיבה אחת כשהמטרונום פעיל.</div>
+    </div>
+
+    <div class="row" style="margin-top:10px">
+      <button class="btn sm" id="calibBtn">🎯 הזזת אזורי התופים</button>
+      <button class="btn sm hidden" id="calibReset">איפוס אזורים</button>
+    </div>
+    <div class="hint hidden" id="calibHint">גוררים את העיגולים למקום שבו אתם מכים בכל תוף. הגובה והצד נמדדים ביחס לכתפיים, כך שזה עובד גם כשזזים.</div>
+
+    <details style="margin-top:12px">
+      <summary>הגדרות זיהוי</summary>
+      <div class="grid2">
+        <div class="field">רגישות ידיים <input type="range" id="handSens" min="0.5" max="2" step="0.05"></div>
+        <div class="field">רגישות רגליים <input type="range" id="footSens" min="0.5" max="2" step="0.05"></div>
+        <div class="field">קצב ניתוח (פריימים בשנייה)
+          <select id="fps"><option value="30">30 (מהיר יותר)</option><option value="60">60 (מדויק יותר)</option></select></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="feet"> לזהות רגליים (רגל ימין = בס, שמאל = פדל היי-האט)</label>
+      <label class="chk"><input type="checkbox" id="snap"> לדייק את התזמון לפי הסאונד בסרטון (אם אמרתם "בום טק" או מחאתם)</label>
+      <label class="chk"><input type="checkbox" id="flip"> הסרטון הפוך כמו במראה (צד ימין ושמאל מתחלפים)</label>
+    </details>
+  </section>
+
+  <section class="card hidden" id="results">
+    <h2>2. קצב ועריכה</h2>
+    <div class="stats" id="stats"></div>
+
+    <div class="row" style="margin-top:10px">
+      <span class="stats">טמפו</span>
+      <input class="num" id="bpm" type="number" min="40" max="260" step="1">
+      <button class="btn sm" id="halfBtn">÷2</button>
+      <button class="btn sm" id="dblBtn">×2</button>
+      <button class="btn sm" id="tapBtn">טאפ</button>
+      <button class="btn sm" id="autoBpmBtn">זיהוי אוטומטי</button>
+    </div>
+
+    <div class="row" style="margin-top:10px">
+      <span class="stats">גריד</span>
+      <div class="seg" id="divSeg">
+        <button data-div="2">1/8</button><button data-div="4">1/16</button><button data-div="3">1/8T</button><button data-div="6">1/16T</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <span class="stats">הזזת התחלה</span>
+      <span class="row" style="gap:6px;direction:ltr">
+        <button class="btn sm" id="shiftL" title="מוקדם יותר">◀</button>
+        <span class="mono stats" id="shiftVal" style="min-width:24px;text-align:center">0</span>
+        <button class="btn sm" id="shiftR" title="מאוחר יותר">▶</button>
+      </span>
+    </div>
+
+    <div class="grid2" style="margin-top:12px">
+      <div class="field">Quantize: <span id="strengthVal" class="mono"></span><input type="range" id="strength" min="0" max="1" step="0.05"></div>
+      <div class="field">סווינג: <span id="swingVal" class="mono"></span><input type="range" id="swing" min="0" max="1" step="0.05"></div>
+    </div>
+
+    <div id="gridOuter">
+      <div id="gridLabels"></div>
+      <div id="gridWrap"><canvas id="gridCanvas"></canvas><div id="gridSpacer"></div></div>
+    </div>
+    <div class="hint">נגיעה במשבצת מוסיפה או מוחקת מכה. שינוי של טמפו, גריד או הזזה מחשב מחדש מהזיהוי ומבטל עריכות ידניות.</div>
+
+    <div class="row" style="margin-top:12px">
+      <button class="btn primary" id="playBtn">▶︎ נגינה</button>
+      <label class="chk"><input type="checkbox" id="loop"> לופ</label>
+      <label class="chk" id="withVideoLbl"><input type="checkbox" id="withVideo"> עם הסרטון</label>
+    </div>
+  </section>
+
+  <section class="card hidden" id="exportCard">
+    <h2>3. ייצוא</h2>
+    <div class="row">
+      <button class="btn big primary" id="dlBtn">⬇︎ הורדת קובץ MIDI</button>
+      <button class="btn big" id="shareBtn">📤 שיתוף (AirDrop / מייל)</button>
+    </div>
+    <div class="hint">הקובץ במפת General MIDI (ערוץ 10). גוררים אותו ל-Cubase, Logic, Ableton או כל DAW אחר.</div>
+  </section>
+
+  <section class="card">
+    <h2>טיפים לצילום</h2>
+    <ul class="tips">
+      <li>הטלפון יציב, לרוחב או לאורך, וכל הגוף בתמונה כולל כפות הרגליים.</li>
+      <li>באייפון: הגדרות ← מצלמה ← הקלטת וידאו ← 60fps. התזמון יוצא הרבה יותר מדויק.</li>
+      <li>תאורה טובה, רקע לא עמוס, ובגדים שלא מסתירים את פרקי הידיים.</li>
+      <li>מכים "עד נקודה" ועוצרים, כמו על תוף אמיתי. תנועה חדה נקלטת הכי טוב.</li>
+      <li>אם המכשיר על שקט ואין סאונד, מעבירים את המתג לצלצול.</li>
+    </ul>
+  </section>
+  <footer>הכול רץ על המכשיר. הסרטון לא נשלח לשום מקום.</footer>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
