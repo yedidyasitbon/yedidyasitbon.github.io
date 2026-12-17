@@ -18,6 +18,9 @@ Environment variables (set as GitHub Secrets / Variables):
   READY_BY        time the water should be hot, HH:MM, Israel time (default 18:00)
   MODE            run (default) | dry-run | status | on | off
   OVERRIDE_MINUTES  force a duration (manual run), empty = automatic
+  CANDLE_MINUTES  candle lighting before sunset (default 20; Jerusalem 40, Haifa 30)
+  SCHEDULE        which cron started the run (set by the workflow)
+  TEST_DATE       dry-run only: show the plan for another date (YYYY-MM-DD)
   SOURCE          who asked (shown in the journal): auto | manual | web | siri
 
 Every real run appends an entry to log.json, which the web app (index.html) shows.
@@ -132,6 +135,74 @@ def decide(w):
     sun = level(w["radiation"], SUN_LEVELS)
     temp = level(w["temp_max"], TEMP_LEVELS)
     return sun, temp, HEATING_TABLE[sun][temp]
+
+
+# --------------------------------------------------------------------------- shabbat & holidays
+ERE_DECIDE_BEFORE = 90  # Shabbat/holiday eve: decide this many minutes before candle lighting
+ERE_END_BEFORE = 15     # ...and never heat later than this many minutes before candle lighting
+EARLY_CRON = "7 9 * * *"  # must match the early schedule in the workflow
+
+
+def hebcal_today(lat, lon, day):
+    """Candle lighting / havdalah today and whether today is Shabbat or a Yom Tov (Israel)."""
+    q = urllib.parse.urlencode({
+        "v": 1, "cfg": "json", "maj": "on", "c": "on", "M": "on", "i": "on",
+        "b": env("CANDLE_MINUTES", "20"), "geo": "pos", "latitude": lat, "longitude": lon,
+        "tzid": "Asia/Jerusalem", "start": day.isoformat(), "end": day.isoformat(),
+    })
+    with urllib.request.urlopen(f"https://www.hebcal.com/hebcal?{q}", timeout=30) as r:
+        items = json.load(r)["items"]
+    out = {"candles": None, "havdalah": None, "holy": day.weekday() == 5, "name": ""}
+    for it in items:
+        if not it["date"].startswith(day.isoformat()):
+            continue
+        if it["category"] in ("candles", "havdalah"):
+            out[it["category"]] = datetime.fromisoformat(it["date"]).astimezone(TZ)
+        if it.get("yomtov"):
+            out["holy"] = True
+            out["name"] = it.get("hebrew") or it.get("title", "")
+    return out
+
+
+def plan_today(now, lat, lon):
+    """What kind of day is today, and when to decide / heat.
+
+    weekday : decide 65 min before READY_BY, heat so the water is ready by READY_BY
+    erev    : Friday or holiday eve - decide 90 min before candle lighting, heat right away
+    motzei  : end of Shabbat / holiday - decide at havdalah, heat right away
+    holy    : Shabbat / holiday that continues into tomorrow - no heating at all
+    """
+    hh, mm = map(int, env("READY_BY", "18:00").split(":"))
+    ready = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    try:
+        h = hebcal_today(lat, lon, now.date())
+    except Exception as e:  # noqa: BLE001
+        # Fallback without holidays: Friday / Saturday from today's sunset.
+        log(f"Hebcal unavailable ({e}) - using sunset for Friday/Saturday")
+        sunset = datetime.combine(now.date(), datetime.strptime(
+            weather_today(lat, lon)["sunset"], "%H:%M").time(), TZ)
+        h = {"candles": None, "havdalah": None, "holy": now.weekday() == 5, "name": ""}
+        if now.weekday() == 4:
+            h["candles"] = sunset - timedelta(minutes=int(env("CANDLE_MINUTES", "20")))
+        if now.weekday() == 5:
+            h["havdalah"] = sunset + timedelta(minutes=40)
+    if h["holy"] and h["havdalah"]:
+        return {"type": "motzei", "decide_at": h["havdalah"], "limit": None, "ready": None, **h}
+    if h["holy"]:
+        return {"type": "holy", "decide_at": None, "limit": None, "ready": None, **h}
+    if h["candles"]:
+        return {"type": "erev", "decide_at": h["candles"] - timedelta(minutes=ERE_DECIDE_BEFORE),
+                "limit": h["candles"] - timedelta(minutes=ERE_END_BEFORE), "ready": None, **h}
+    return {"type": "weekday", "decide_at": ready - timedelta(minutes=LONGEST + DECIDE_BEFORE_START),
+            "limit": None, "ready": ready, **h}
+
+
+def already_decided_today(day):
+    try:
+        with open(LOG_FILE, encoding="utf-8") as f:
+            return any(e.get("source") == "auto" and e.get("date") == day for e in json.load(f))
+    except (FileNotFoundError, ValueError):
+        return False
 
 
 # --------------------------------------------------------------------------- tuya
@@ -272,44 +343,69 @@ def main():
         log(f"Manual duration: {minutes} minutes")
     else:
         entry["kind"] = "auto"
-        hh, mm = map(int, env("READY_BY", "18:00").split(":"))
-        ready = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
-        decide_at = ready - timedelta(minutes=LONGEST + DECIDE_BEFORE_START)
-        early = (decide_at - now).total_seconds()
+        lat, lon = env("HOME_LAT", required=True), env("HOME_LON", required=True)
+        if env("TEST_DATE") and dry:  # dry-run only: plan another date
+            now = datetime.combine(datetime.fromisoformat(env("TEST_DATE")).date(),
+                                   now.time(), TZ).replace(hour=9, minute=10)
+        plan = plan_today(now, lat, lon)
+        early_run = env("SCHEDULE") == EARLY_CRON
+        log(f"Day type: {plan['type']} {plan['name']}".rstrip()
+            + (f" | candles {plan['candles']:%H:%M}" if plan["candles"] else "")
+            + (f" | havdalah {plan['havdalah']:%H:%M}" if plan["havdalah"] else ""))
+        if source == "auto":
+            if early_run and plan["type"] != "erev":
+                log("Early run is only for Shabbat/holiday eve - nothing to do.")
+                return
+            if already_decided_today(f"{now:%Y-%m-%d}"):
+                log("Today was already handled.")
+                return
+        entry.update(day_type=plan["type"])
+        if plan["name"]:
+            entry["holiday"] = plan["name"]
+        if plan["type"] == "holy":
+            log("Shabbat / holiday continues tomorrow - no heating today.")
+            if not dry:
+                entry.update(status="holy", minutes=0)
+                write_log(entry)
+            return
+        early = (plan["decide_at"] - now).total_seconds()
         if early > 0 and not dry:
-            log(f"Waiting until {decide_at:%H:%M} to decide with the latest weather...")
+            log(f"Waiting until {plan['decide_at']:%H:%M} to decide...")
             time.sleep(early)
             now = datetime.now(TZ)
             entry["time"] = f"{now:%H:%M}"
-        w = weather_today(env("HOME_LAT", required=True), env("HOME_LON", required=True))
+        w = weather_today(lat, lon)
         sun, temp, minutes = decide(w)
         entry.update(w, sun_level=sun, temp_level=temp)
         log(f"Sun today: {w['radiation']} kWh/m² ({w['sun_hours']} h of sunshine, "
             f"{w['sun_forecast']} h of it still forecast before sunset at {w['sunset']}) -> {sun}")
         log(f"Max temperature today: {w['temp_max']}°C -> {temp}")
         log(f"Recommended heating: {minutes} minutes")
+        if plan["limit"]:  # erev: must be off before candle lighting
+            room = int((plan["limit"] - max(now, plan["decide_at"])).total_seconds() // 60)
+            if room < minutes:
+                log(f"Only {max(room, 0)} minutes left before Shabbat/holiday.")
+                minutes = max(room, 0)
     minutes = max(0, min(minutes, MAX_MINUTES))
     entry["minutes"] = minutes
 
     if minutes == 0:
-        log("Enough sun today - the heater stays off.")
+        log("No heating today.")
         if not dry:
             entry["status"] = "skipped"
             write_log(entry)
         return
 
-    hh, mm = map(int, env("READY_BY", "18:00").split(":"))
-    ready = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
-    start = ready - timedelta(minutes=minutes)
+    if override is None and plan["type"] == "weekday":
+        start = plan["ready"] - timedelta(minutes=minutes)
+    else:
+        start = now  # manual timer, Shabbat eve, or end of Shabbat: heat right away
     wait = (start - now).total_seconds()
-    if override is not None:
-        wait = 0
-        log("Manual run - turning on now.")
-    elif wait > 0:
-        log(f"Heater will turn on at {start:%H:%M} (ready by {ready:%H:%M}). Waiting...")
+    if wait > 0:
+        log(f"Heater will turn on at {start:%H:%M}. Waiting...")
     else:
         wait = 0
-        log("Start time already passed - turning on now.")
+        log("Turning on now.")
     if dry:
         log("DRY RUN - nothing was switched.")
         return

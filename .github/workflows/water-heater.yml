@@ -3,8 +3,10 @@ run-name: "${{ github.event_name == 'schedule' && 'auto' || format('{0} {1} {2}'
 
 on:
   schedule:
-    # 13:07 UTC = 15:07 Israel winter time / 16:07 summer time.
-    # The script then waits on its own until the right moment to turn on.
+    # The script waits on its own until the right moment to decide and turn on.
+    # 09:07 UTC (11:07 / 12:07 Israel): only acts on Friday / holiday eve (decides 90 min before candles).
+    - cron: "7 9 * * *"
+    # 13:07 UTC (15:07 / 16:07 Israel): weekdays (16:55) and end of Shabbat / holiday (havdalah).
     - cron: "7 13 * * *"
   workflow_dispatch:
     inputs:
@@ -20,6 +22,9 @@ on:
         description: "Who asked (shown in the journal): manual / web / siri"
         required: false
         default: manual
+      test_date:
+        description: "dry-run only: show the plan for this date (YYYY-MM-DD)"
+        required: false
 
 # The daily automatic run never overlaps itself; manual commands run right away.
 concurrency:
@@ -32,7 +37,7 @@ permissions:
 jobs:
   heat:
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: 355  # summer havdalah ~20:45 + 1 h heating, from a 16:07 start
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -43,6 +48,8 @@ jobs:
           MODE: ${{ inputs.mode || 'run' }}
           OVERRIDE_MINUTES: ${{ inputs.override_minutes }}
           SOURCE: ${{ inputs.source }}
+          SCHEDULE: ${{ github.event.schedule }}
+          TEST_DATE: ${{ inputs.test_date }}
           TUYA_ACCESS_ID: ${{ secrets.TUYA_ACCESS_ID }}
           TUYA_ACCESS_SECRET: ${{ secrets.TUYA_ACCESS_SECRET }}
           TUYA_DEVICE_ID: ${{ secrets.TUYA_DEVICE_ID }}
@@ -51,6 +58,7 @@ jobs:
           TUYA_REGION: ${{ vars.TUYA_REGION }}
           SWITCH_CODE: ${{ vars.SWITCH_CODE }}
           READY_BY: ${{ vars.READY_BY }}
+          CANDLE_MINUTES: ${{ vars.CANDLE_MINUTES }}
         run: python water-heater/heater.py
       - name: Save journal
         if: always()

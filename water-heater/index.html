@@ -186,7 +186,7 @@ async function refreshLive() {
     const el = document.querySelector(".live");
     if (!el) return;
     if (timer) el.textContent = `מחמם · ${timer.display_title.split(" ")[1]} דק׳`;
-    else if (auto) el.textContent = new Date().getHours() < 17 ? "מחליט ב-16:55" : "בתוכנית היומית";
+    else if (auto) el.textContent = "ממתין להחלטה";
     else el.textContent = "";
   } catch {}
 }
@@ -203,18 +203,26 @@ async function load() {
 }
 
 function render() {
-  const autos = entries.filter((e) => e.kind === "auto" && e.sun_hours != null);
+  const autos = entries.filter((e) => e.kind === "auto" && (e.sun_hours != null || e.status === "holy"));
   const last = autos[autos.length - 1];
   const today = isoDay(new Date());
   const yesterday = isoDay(new Date(Date.now() - 864e5));
+  const dayName = (d) => d === today ? "היום" : d === yesterday ? "אתמול"
+    : new Date(d + "T12:00").toLocaleDateString("he-IL", { weekday: "long" });
 
   // hero
-  if (last) {
+  if (last && last.status === "holy") {
+    document.body.className = "medium";
+    $("hero").innerHTML = `<div class="when">${dayName(last.date)}</div>
+      <div class="icon">🕯️</div><div class="sub">${last.holiday || "שבת שלום"}</div>
+      <div class="verdict">ממשיך במוצאי ${last.holiday ? "החג" : "שבת"}</div><div class="live"></div>`;
+    document.querySelectorAll("#levels div").forEach((d) => d.classList.remove("on"));
+  } else if (last) {
     const lvl = sunLevel(last);
     document.body.className = lvl;
-    const when = last.date === today ? "היום" : last.date === yesterday ? "אתמול"
-      : new Date(last.date + "T12:00").toLocaleDateString("he-IL", { weekday: "long" });
-    const verdict = last.minutes ? `🔥 ${fmtMin(last.minutes)}` : "✓ לא צריך";
+    const when = dayName(last.date);
+    const tag = { erev: "🕯️ ", motzei: "✨ " }[last.day_type] || "";
+    const verdict = tag + (last.minutes ? `🔥 ${fmtMin(last.minutes)}` : "✓ לא צריך");
     $("hero").innerHTML = `
       <div class="when">${when}</div>
       <div class="icon">${icon(last)}</div>
@@ -225,7 +233,7 @@ function render() {
     document.querySelectorAll("#levels div").forEach((d) => d.classList.toggle("on", +d.dataset.m === (last.minutes || 0)));
   } else {
     $("hero").innerHTML = `<div class="when">הדוד</div><div class="icon">⛅</div>
-      <div class="sub">ההחלטה הראשונה ב-16:55</div><div class="live"></div>`;
+      <div class="sub">עוד אין החלטה</div><div class="live"></div>`;
   }
 
   // days
@@ -237,10 +245,10 @@ function render() {
     const a = evs.filter((e) => e.kind === "auto").pop();
     const mins = evs.reduce((s, e) => s + heatedMinutes(e), 0);
     const name = d === today ? "היום" : new Date(d + "T12:00").toLocaleDateString("he-IL", { weekday: "short" });
-    const fill = a ? (a.radiation != null ? a.radiation / 8 : a.sun_hours / 13) : 0;
+    const fill = !a || a.status === "holy" ? 0 : a.radiation != null ? a.radiation / 8 : (a.sun_hours || 0) / 13;
     return `<div class="day">
       <span>${name}</span>
-      <span class="ic">${a ? icon(a) : "·"}</span>
+      <span class="ic">${a ? (a.status === "holy" ? "🕯️" : icon(a)) : "·"}</span>
       <span class="t">${a && a.temp_max != null ? Math.round(a.temp_max) + "°" : ""}</span>
       <div class="bar"><i style="width:${Math.min(100, fill * 100)}%"></i></div>
       <span class="m ${mins ? "" : "zero"}">${mins ? "🔥" + mins + "′" : "—"}</span>
