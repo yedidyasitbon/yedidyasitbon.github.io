@@ -92,8 +92,15 @@ export function classifyZone(zones, u, v) {
 }
 
 // One limb: fires when a fast downward stroke suddenly decelerates.
-class Tracker {
-  constructor(isFoot) { this.isFoot = isFoot; this.lastHit = -1; this.reset(); }
+// params: on = downward speed that arms a stroke (units/s), depth = minimum stroke
+// length, release = fire when speed drops below this share of the peak.
+const HAND_P = { on: 2.6, depth: 0.08, release: 0.25 };
+const FOOT_P = { on: 0.9, depth: 0.04, release: 0.25 };
+export class Tracker {
+  constructor(isFoot, params) {
+    this.isFoot = isFoot; this.P = params || (isFoot ? FOOT_P : HAND_P);
+    this.lastHit = -1; this.reset();
+  }
   reset() { this.t = null; this.p = 0; this.vel = 0; this.armed = false; this.top = Infinity; }
   feed(t, v, sens, u = 0) {
     if (this.t === null) { this.t = t; this.p = v; this.vel = 0; this.top = v; return null; }
@@ -104,7 +111,7 @@ class Tracker {
     const raw = (np - this.p) / dt;
     this.vel += (1 - Math.exp(-dt / 0.01)) * (raw - this.vel);
     this.p = np; this.t = t;
-    const on = (this.isFoot ? 0.9 : 2.6) / sens;
+    const on = this.P.on / sens;
     if (!this.armed) {
       // highest point of the hand lately (smaller v = higher), slowly forgotten
       this.top = Math.min(np, this.top + dt * 0.5);
@@ -116,11 +123,11 @@ class Tracker {
     if (this.vel > this.peak) this.peak = this.vel;
     if (np > this.low) { this.low = np; this.lowT = t; this.lowU = u; }
     if (t - this.armT > 0.6) { this.armed = false; return null; }
-    if (this.vel < this.peak * 0.25) {
+    if (this.vel < this.peak * this.P.release) {
       this.armed = false;
       const depth = this.low - this.top;
       this.top = np;
-      if (depth < (this.isFoot ? 0.04 : 0.08)) return null;
+      if (depth < this.P.depth) return null;
       this.lastHit = this.lowT;
       const x = Math.min(1, Math.max(0, (this.peak - on) / (on * 2)));
       return { t: this.lowT, u: this.lowU, v: this.low, vel: Math.round(45 + 82 * x) };
