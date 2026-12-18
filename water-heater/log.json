@@ -98,5 +98,22 @@
   "on_at": "20:20",
   "power_w": 2186,
   "off_at": "21:20"
+ },
+ {
+  "date": "2026-12-18",
+  "time": "17:42",
+  "source": "auto",
+  "kind": "auto",
+  "status": "skipped",
+  "run": "50329384338",
+  "day_type": "erev",
+  "sun_hours": 9.3,
+  "sun_forecast": 0.0,
+  "radiation": 3.24,
+  "temp_max": 15.2,
+  "sunset": "16:36",
+  "sun_level": "medium",
+  "temp_level": "cold",
+  "minutes": 0
  }
 ]
