@@ -1,4 +1,4 @@
-name: Smart water heater 
+name: Smart water heater
 run-name: "${{ (github.event_name == 'schedule' || inputs.source == 'auto') && 'auto' || format('{0} {1} {2}', inputs.mode, inputs.override_minutes, inputs.source) }}"
 
 on:
