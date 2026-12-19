@@ -182,7 +182,7 @@ async function refreshLive() {
   try {
     const runs = await activeRuns();
     const timer = runs.find((r) => (r.display_title || "").startsWith("run "));
-    const auto = runs.find((r) => r.event === "schedule");
+    const auto = runs.find((r) => r.event === "schedule" || r.display_title === "auto");
     const el = document.querySelector(".live");
     if (!el) return;
     if (timer) el.textContent = `מחמם · ${timer.display_title.split(" ")[1]} דק׳`;

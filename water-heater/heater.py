@@ -20,6 +20,7 @@ Environment variables (set as GitHub Secrets / Variables):
   OVERRIDE_MINUTES  force a duration (manual run), empty = automatic
   CANDLE_MINUTES  candle lighting before sunset (default 20; Jerusalem 40, Haifa 30)
   SCHEDULE        which cron started the run (set by the workflow)
+  SLOT            early | late - set by the external trigger (cron-job.org)
   TEST_DATE       dry-run only: show the plan for another date (YYYY-MM-DD)
   SOURCE          who asked (shown in the journal): auto | manual | web | siri
 
@@ -31,6 +32,7 @@ import hmac
 import json
 import os
 import signal
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -197,6 +199,41 @@ def plan_today(now, lat, lon):
             "limit": None, "ready": ready, **h}
 
 
+MANUAL_CREDIT_HOURS = 3  # manual heating in the last N hours counts toward today's need
+
+
+def latest_log():
+    """The journal as it is on GitHub right now (manual runs may have added entries
+    while this run was waiting); falls back to the local copy."""
+    try:
+        subprocess.run(["git", "fetch", "-q", "--depth=1", "origin", "HEAD"],
+                       check=True, timeout=60, cwd=os.path.dirname(LOG_FILE))
+        out = subprocess.run(["git", "show", "FETCH_HEAD:water-heater/log.json"], check=True,
+                             capture_output=True, timeout=30, cwd=os.path.dirname(LOG_FILE))
+        return json.loads(out.stdout)
+    except Exception:  # noqa: BLE001
+        try:
+            with open(LOG_FILE, encoding="utf-8") as f:
+                return json.load(f)
+        except (FileNotFoundError, ValueError):
+            return []
+
+
+def recent_manual_minutes(now):
+    """Minutes of manual heating (web / Siri) that ended within the last few hours today."""
+    total = 0
+    for e in latest_log():
+        if e.get("source") == "auto" or e.get("date") != f"{now:%Y-%m-%d}" or not e.get("on_at"):
+            continue
+        if e.get("status") == "error" or not e.get("off_at"):
+            continue
+        on = datetime.combine(now.date(), datetime.strptime(e["on_at"], "%H:%M").time(), TZ)
+        off = datetime.combine(now.date(), datetime.strptime(e["off_at"], "%H:%M").time(), TZ)
+        if timedelta(0) <= now - off <= timedelta(hours=MANUAL_CREDIT_HOURS):
+            total += max(0, int((off - on).total_seconds() // 60))
+    return total
+
+
 def already_decided_today(day):
     try:
         with open(LOG_FILE, encoding="utf-8") as f:
@@ -348,7 +385,8 @@ def main():
             now = datetime.combine(datetime.fromisoformat(env("TEST_DATE")).date(),
                                    now.time(), TZ).replace(hour=9, minute=10)
         plan = plan_today(now, lat, lon)
-        early_run = env("SCHEDULE") == EARLY_CRON
+        # Early run = GitHub's early cron, or the external trigger (cron-job.org) with slot=early.
+        early_run = env("SCHEDULE") == EARLY_CRON or env("SLOT") == "early"
         log(f"Day type: {plan['type']} {plan['name']}".rstrip()
             + (f" | candles {plan['candles']:%H:%M}" if plan["candles"] else "")
             + (f" | havdalah {plan['havdalah']:%H:%M}" if plan["havdalah"] else ""))
@@ -376,6 +414,11 @@ def main():
             entry["time"] = f"{now:%H:%M}"
         w = weather_today(lat, lon)
         sun, temp, minutes = decide(w)
+        manual = recent_manual_minutes(now) if minutes else 0
+        if manual:
+            log(f"Already heated manually for {manual} minutes in the last {MANUAL_CREDIT_HOURS} hours.")
+            entry["manual_credit"] = manual
+            minutes = max(0, minutes - manual)
         entry.update(w, sun_level=sun, temp_level=temp)
         log(f"Sun today: {w['radiation']} kWh/m² ({w['sun_hours']} h of sunshine, "
             f"{w['sun_forecast']} h of it still forecast before sunset at {w['sunset']}) -> {sun}")

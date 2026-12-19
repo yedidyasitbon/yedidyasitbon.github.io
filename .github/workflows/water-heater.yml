@@ -1,5 +1,5 @@
 name: Smart water heater 
-run-name: "${{ github.event_name == 'schedule' && 'auto' || format('{0} {1} {2}', inputs.mode, inputs.override_minutes, inputs.source) }}"
+run-name: "${{ (github.event_name == 'schedule' || inputs.source == 'auto') && 'auto' || format('{0} {1} {2}', inputs.mode, inputs.override_minutes, inputs.source) }}"
 
 on:
   schedule:
@@ -22,13 +22,17 @@ on:
         description: "Who asked (shown in the journal): manual / web / siri"
         required: false
         default: manual
+      slot:
+        description: "External trigger only (cron-job.org): early (~11:00) or late (~15:00)"
+        required: false
       test_date:
         description: "dry-run only: show the plan for this date (YYYY-MM-DD)"
         required: false
 
-# The daily automatic run never overlaps itself; manual commands run right away.
+# Automatic runs (GitHub schedule or the external trigger with source=auto) never overlap;
+# whichever comes second sees that today was already handled. Manual commands run right away.
 concurrency:
-  group: water-heater-${{ github.event_name == 'schedule' && 'auto' || github.run_id }}
+  group: water-heater-${{ (github.event_name == 'schedule' || inputs.source == 'auto') && 'auto' || github.run_id }}
   cancel-in-progress: false
 
 permissions:
@@ -49,6 +53,7 @@ jobs:
           OVERRIDE_MINUTES: ${{ inputs.override_minutes }}
           SOURCE: ${{ inputs.source }}
           SCHEDULE: ${{ github.event.schedule }}
+          SLOT: ${{ inputs.slot }}
           TEST_DATE: ${{ inputs.test_date }}
           TUYA_ACCESS_ID: ${{ secrets.TUYA_ACCESS_ID }}
           TUYA_ACCESS_SECRET: ${{ secrets.TUYA_ACCESS_SECRET }}
