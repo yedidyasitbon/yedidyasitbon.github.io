@@ -115,5 +115,25 @@
   "sun_level": "medium",
   "temp_level": "cold",
   "minutes": 0
+ },
+ {
+  "date": "2026-12-19",
+  "time": "19:33",
+  "source": "auto",
+  "kind": "auto",
+  "status": "done",
+  "run": "50517865895",
+  "day_type": "motzei",
+  "sun_hours": 9.3,
+  "sun_forecast": 0.0,
+  "radiation": 3.38,
+  "temp_max": 15.3,
+  "sunset": "16:36",
+  "sun_level": "medium",
+  "temp_level": "cold",
+  "minutes": 60,
+  "on_at": "19:33",
+  "power_w": 2191,
+  "off_at": "20:33"
  }
 ]
