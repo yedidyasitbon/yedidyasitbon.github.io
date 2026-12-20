@@ -117,6 +117,7 @@
   </section>
 
   <div class="foot" id="stats"></div>
+  <div class="foot"><button class="linkbtn" id="refresh" style="padding:0">↻ רענון</button> · <span id="updated"></span></div>
 
   <details id="setup">
     <summary>⚙︎ הגדרות</summary>
@@ -208,6 +209,13 @@ async function load() {
   } catch {}
   render();
   refreshLive();
+  lastLoad = Date.now();
+  showUpdated();
+}
+let lastLoad = 0;
+function showUpdated() {
+  const min = Math.round((Date.now() - lastLoad) / 60000);
+  $("updated").textContent = min < 1 ? "עודכן עכשיו" : `עודכן לפני ${min} דק׳`;
 }
 
 function render() {
@@ -322,11 +330,42 @@ $("saveToken").onclick = async () => {
   else heat(q.get("heat"), "siri");
 })();
 
+// ---------------------------------------------------------------- staying fresh
+// iPhone home-screen apps resume from memory and may keep an old copy of the page.
+// Re-read the data whenever the app comes back, and reload if the page itself changed.
+// Bump BUILD on every change to this page: an old copy sees a different BUILD online and reloads.
+const BUILD = "2026-12-20b";
+// A fresh URL makes iOS fetch the page again instead of reusing its cached copy.
+const reloadFresh = () => location.replace(`${location.pathname}?v=${Date.now()}`);
+if (new URLSearchParams(location.search).has("v")) history.replaceState(null, "", location.pathname);
+async function checkNewVersion() {
+  try {
+    const r = await fetch(`index.html?t=${Date.now()}`, { cache: "no-store" });
+    const text = await r.text();
+    const recent = Date.now() - +(sessionStorage.getItem("reloadedAt") || 0) < 60000;
+    if (r.ok && !text.includes(`const BUILD = "${BUILD}"`) && !recent) {
+      sessionStorage.setItem("reloadedAt", Date.now());
+      reloadFresh();
+    }
+  } catch {}
+}
+function onReturn() {
+  if (document.hidden) return;
+  if (Date.now() - lastLoad > 5000) load();
+  checkNewVersion();
+}
+document.addEventListener("visibilitychange", onReturn);
+window.addEventListener("pageshow", (e) => { if (e.persisted) reloadFresh(); else onReturn(); });
+window.addEventListener("focus", onReturn);
+$("refresh").onclick = reloadFresh;
+setInterval(showUpdated, 30000);
+setInterval(checkNewVersion, 300000);
+
 load();
+checkNewVersion();
 // Re-read the journal every minute; ask GitHub less often without a key (60 requests/hour limit).
 setInterval(load, 60000);
 setInterval(refreshLive, token() ? 30000 : 180000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 </script>
 </body>
 </html>
