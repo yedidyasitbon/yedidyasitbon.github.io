@@ -155,5 +155,17 @@
   "on_at": "17:30",
   "power_w": 2151,
   "off_at": "18:00"
+ },
+ {
+  "date": "2026-12-20",
+  "time": "21:15",
+  "source": "siri",
+  "kind": "timer",
+  "status": "heating",
+  "run": "50668215152",
+  "minutes": 25,
+  "on_at": "21:15",
+  "power_w": 2329,
+  "until": "21:40"
  }
 ]
