@@ -199,6 +199,7 @@ def plan_today(now, lat, lon):
             "limit": None, "ready": ready, **h}
 
 
+MAX_WAIT_HOURS = 4.5     # an automatic run never waits longer than this before deciding
 MANUAL_CREDIT_HOURS = 3  # manual heating in the last N hours counts toward today's need
 
 
@@ -237,7 +238,9 @@ def recent_manual_minutes(now):
 def already_decided_today(day):
     try:
         with open(LOG_FILE, encoding="utf-8") as f:
-            return any(e.get("source") == "auto" and e.get("date") == day for e in json.load(f))
+            # Only a run that finished its job counts; a cancelled or failed run does not.
+            return any(e.get("source") == "auto" and e.get("date") == day
+                       and e.get("status") in ("done", "skipped", "holy") for e in json.load(f))
     except (FileNotFoundError, ValueError):
         return False
 
@@ -407,6 +410,11 @@ def main():
                 write_log(entry)
             return
         early = (plan["decide_at"] - now).total_seconds()
+        if source == "auto" and early > MAX_WAIT_HOURS * 3600 and not dry:
+            # A GitHub job lives at most 6 hours. Leave the day to a later run
+            # instead of being cut off while waiting.
+            log(f"Decision is at {plan['decide_at']:%H:%M}, too far away - a later run will handle it.")
+            return
         if early > 0 and not dry:
             log(f"Waiting until {plan['decide_at']:%H:%M} to decide...")
             time.sleep(early)

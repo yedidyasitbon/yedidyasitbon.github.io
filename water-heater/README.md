@@ -164,7 +164,7 @@ Siri מפעילה "קיצור" מאפליקציית **קיצורים** (Shortcut
 | משימה | שעה | Request body |
 |---|---|---|
 | דוד - מוקדם | כל יום ב-11:00 | `{"ref":"main","inputs":{"mode":"run","source":"auto","slot":"early"}}` |
-| דוד - רגיל | כל יום ב-15:00 | `{"ref":"main","inputs":{"mode":"run","source":"auto","slot":"late"}}` |
+| דוד - רגיל | כל יום ב-16:30 | `{"ref":"main","inputs":{"mode":"run","source":"auto","slot":"late"}}` |
 
 המשימה המוקדמת פועלת רק בערבי שבת וחג. ביום רגיל היא נסגרת מיד.
 
