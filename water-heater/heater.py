@@ -309,20 +309,67 @@ LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "log.json")
 LOG_KEEP = 400  # entries
 
 
-def write_log(entry):
-    """Append one entry to log.json (read by the web app). Never raises."""
+def _upsert(entries, entry):
+    """Replace the entry of the same run (if any), else append."""
+    run = entry.get("run")
+    for i, e in enumerate(entries):
+        if run and e.get("run") == run:
+            entries[i] = dict(entry)
+            return entries
+    entries.append(dict(entry))
+    return entries
+
+
+def _save(entries):
+    with open(LOG_FILE, "w", encoding="utf-8") as f:
+        json.dump(entries[-LOG_KEEP:], f, ensure_ascii=False, indent=1)
+
+
+def _git(*args, timeout=60):
+    return subprocess.run(["git", *args], check=True, capture_output=True, timeout=timeout,
+                          cwd=os.path.dirname(LOG_FILE))
+
+
+def write_log(entry, publish=True):
+    """Save this run's entry in log.json (read by the web app). Never raises.
+
+    On GitHub the journal is also pushed right away, so the web app shows
+    "heating now" while the heater is on, not only after the run ends.
+    """
     try:
         try:
             with open(LOG_FILE, encoding="utf-8") as f:
                 entries = json.load(f)
         except (FileNotFoundError, ValueError):
             entries = []
-        entries.append(entry)
-        with open(LOG_FILE, "w", encoding="utf-8") as f:
-            json.dump(entries[-LOG_KEEP:], f, ensure_ascii=False, indent=1)
+        _save(_upsert(entries, entry))
         log("Journal updated.")
     except Exception as e:  # noqa: BLE001
         log(f"Could not write journal: {e}")
+        return
+    if not (publish and env("GITHUB_ACTIONS")):
+        return
+    branch = env("GITHUB_REF_NAME", "main")
+    for attempt in range(4):
+        try:
+            _git("fetch", "-q", "--depth=1", "origin", branch)
+            remote = json.loads(_git("show", "FETCH_HEAD:water-heater/log.json").stdout)
+            _git("reset", "-q", "--hard", "FETCH_HEAD")
+            _save(_upsert(remote, entry))
+            _git("add", "log.json")
+            _git("-c", "user.name=water-heater-bot",
+                 "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+                 "commit", "-qm", f"Water heater journal: {entry.get('date', '')}")
+            _git("push", "-q", "origin", f"HEAD:{branch}")
+            log("Journal published.")
+            return
+        except subprocess.CalledProcessError as e:
+            if b"nothing to commit" in (e.stdout or b"") + (e.stderr or b""):
+                return
+            log(f"Publishing journal failed (attempt {attempt + 1}): {(e.stderr or b'').decode()[:200]}")
+        except Exception as e:  # noqa: BLE001
+            log(f"Publishing journal failed (attempt {attempt + 1}): {e}")
+        time.sleep(5 * (attempt + 1))
 
 
 def read_power(tuya, device):
@@ -469,6 +516,10 @@ def main():
         entry["on_at"] = f"{datetime.now(TZ):%H:%M}"
         time.sleep(15)
         entry["power_w"] = read_power(tuya, device)
+        entry["status"] = "heating"
+        entry["until"] = f"{datetime.now(TZ) + timedelta(seconds=minutes * 60 - 15):%H:%M}"
+        write_log(entry)
+        entry.pop("until")
         log(f"Heater power: {entry['power_w']} W")
         time.sleep(max(0, minutes * 60 - 15))
         entry["status"] = "done"

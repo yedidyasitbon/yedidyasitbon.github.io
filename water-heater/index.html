@@ -178,12 +178,20 @@ async function activeRuns() {
   }
   return out;
 }
+function heatingNow() {
+  // A run publishes {status: "heating", until: "HH:MM"} the moment the heater turns on.
+  const now = new Date();
+  const hm = now.toLocaleTimeString("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" });
+  return entries.filter((e) => e.status === "heating" && e.date === isoDay(now) && e.until && e.until >= hm).pop();
+}
 async function refreshLive() {
+  const el = document.querySelector(".live");
+  const h = heatingNow();
+  if (h && el) { el.textContent = `מחמם עכשיו · עד ${h.until}`; return; }
   try {
     const runs = await activeRuns();
     const timer = runs.find((r) => (r.display_title || "").startsWith("run "));
     const auto = runs.find((r) => r.event === "schedule" || r.display_title === "auto");
-    const el = document.querySelector(".live");
     if (!el) return;
     if (timer) el.textContent = `מחמם · ${timer.display_title.split(" ")[1]} דק׳`;
     else if (auto) el.textContent = "ממתין להחלטה";
@@ -315,7 +323,9 @@ $("saveToken").onclick = async () => {
 })();
 
 load();
-setInterval(refreshLive, 30000);
+// Re-read the journal every minute; ask GitHub less often without a key (60 requests/hour limit).
+setInterval(load, 60000);
+setInterval(refreshLive, token() ? 30000 : 180000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
 </script>
 </body>
