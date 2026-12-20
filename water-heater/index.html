@@ -40,7 +40,12 @@
     background: rgba(255,255,255,.22); border-radius: 99px; padding: 8px 18px; font-size: 20px; font-weight: 600;
   }
   .live { margin-top: 10px; font-size: 15px; font-weight: 600; min-height: 1.4em; }
-  .live:not(:empty)::before { content: "●"; color: #ffb199; margin-inline-end: 6px; animation: pulse 1.4s infinite; }
+  .live { display: table; margin: 12px auto 0; background: rgba(0,0,0,.12); border-radius: 99px; padding: 5px 14px; }
+  .live:empty { display: none; }
+  .live::before { content: "●"; margin-inline-end: 6px; }
+  .live.on::before { color: #ff7a59; animation: pulse 1.2s infinite; }
+  .live.wait::before { color: #ffd166; }
+  .live.off::before { color: rgba(255,255,255,.5); }
   @keyframes pulse { 50% { opacity: .3; } }
 
   /* levels */
@@ -185,19 +190,41 @@ function heatingNow() {
   const hm = now.toLocaleTimeString("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" });
   return entries.filter((e) => e.status === "heating" && e.date === isoDay(now) && e.until && e.until >= hm).pop();
 }
-async function refreshLive() {
+const hmNow = () => new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" });
+const hmPlus = (iso, min) => new Date(new Date(iso).getTime() + min * 60000)
+  .toLocaleTimeString("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" });
+function setStatus(kind, text) {
   const el = document.querySelector(".live");
+  if (!el) return;
+  el.className = `live ${kind}`;
+  el.textContent = text;
+}
+function nextDecisionText() {
+  const day = new Date().toLocaleDateString("en-US", { timeZone: "Asia/Jerusalem", weekday: "short" });
+  if (day === "Fri") return "ערב שבת · מחליט שעה וחצי לפני הדלקת נרות";
+  if (day === "Sat") return "מוצאי שבת · מחליט בצאת שבת";
+  return hmNow() < "16:55" ? "מחליט היום ב-16:55" : "";
+}
+async function refreshLive() {
+  // 1. The journal says the heater is on right now (published at switch-on).
   const h = heatingNow();
-  if (h && el) { el.textContent = `מחמם עכשיו · עד ${h.until}`; return; }
-  try {
-    const runs = await activeRuns();
-    const timer = runs.find((r) => (r.display_title || "").startsWith("run "));
-    const auto = runs.find((r) => r.event === "schedule" || r.display_title === "auto");
-    if (!el) return;
-    if (timer) el.textContent = `מחמם · ${timer.display_title.split(" ")[1]} דק׳`;
-    else if (auto) el.textContent = "התוכנית היומית פועלת";
-    else el.textContent = "";
-  } catch {}
+  if (h) return setStatus("on", `דולק · יכבה ב-${h.until}`);
+  let runs = [];
+  try { runs = await activeRuns(); } catch {}
+  // 2. A manual timer was just started (its journal entry is not published yet).
+  const timer = runs.find((r) => (r.display_title || "").startsWith("run "));
+  if (timer) {
+    const min = +timer.display_title.split(" ")[1];
+    return setStatus("on", `נדלק · יכבה בערך ב-${hmPlus(timer.run_started_at || timer.created_at, min + 1)}`);
+  }
+  // 3. The daily run is waiting for its decision time.
+  const auto = runs.find((r) => r.event === "schedule" || r.display_title === "auto");
+  const next = nextDecisionText();
+  if (auto) return setStatus("wait", `ממתין · ${next || "התוכנית היומית פועלת"}`);
+  // 4. Off: say when it last heated today, or when it will decide.
+  const today = entries.filter((e) => e.date === isoDay(new Date()) && e.on_at && e.off_at && e.status !== "error");
+  const last = today[today.length - 1];
+  setStatus("off", `כבוי${last ? ` · חימם היום ${last.on_at}–${last.off_at}` : next ? ` · ${next}` : ""}`);
 }
 
 // ---------------------------------------------------------------- data
@@ -334,7 +361,7 @@ $("saveToken").onclick = async () => {
 // iPhone home-screen apps resume from memory and may keep an old copy of the page.
 // Re-read the data whenever the app comes back, and reload if the page itself changed.
 // Bump BUILD on every change to this page: an old copy sees a different BUILD online and reloads.
-const BUILD = "2026-12-20c";
+const BUILD = "2026-12-20d";
 // A fresh URL makes iOS fetch the page again instead of reusing its cached copy.
 const reloadFresh = () => location.replace(`${location.pathname}?v=${Date.now()}`);
 if (new URLSearchParams(location.search).has("v")) history.replaceState(null, "", location.pathname);
