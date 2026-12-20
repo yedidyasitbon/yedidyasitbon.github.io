@@ -60,7 +60,7 @@ TEMP_LEVELS = [(24, "warm"), (16, "mild"), (-99, "cold")]     # max °C at least
 HEATING_TABLE = {
     #            warm  mild  cold
     "high":   {"warm": 0,  "mild": 0,  "cold": 30},
-    "medium": {"warm": 0,  "mild": 30, "cold": 60},
+    "medium": {"warm": 0,  "mild": 45, "cold": 60},
     "low":    {"warm": 30, "mild": 60, "cold": 60},
 }
 LONGEST = max(m for row in HEATING_TABLE.values() for m in row.values())

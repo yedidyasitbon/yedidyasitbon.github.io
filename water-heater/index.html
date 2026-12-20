@@ -102,7 +102,7 @@
 
   <section class="glass levels" id="levels">
     <div data-m="0"><span>☀️</span><b>0</b></div>
-    <div data-m="30"><span>⛅</span><b>½ שעה</b></div>
+    <div data-m="30"><span>⛅</span><b id="midLabel">½–¾ שעה</b></div>
     <div data-m="60"><span>🌧️</span><b>שעה</b></div>
   </section>
 
@@ -165,7 +165,7 @@ function icon(e) {
   const l = sunLevel(e);
   return l === "low" && e.sun_hours >= 2 ? "☁️" : ICON[l];
 }
-const fmtMin = (m) => (m === 60 ? "שעה" : m === 30 ? "½ שעה" : `${m}′`);
+const fmtMin = (m) => (m === 60 ? "שעה" : m === 30 ? "½ שעה" : m === 45 ? "¾ שעה" : `${m}′`);
 function heatedMinutes(e) {
   if (!e.on_at || e.status === "error") return 0;
   if (e.off_at) {
@@ -273,7 +273,11 @@ function render() {
       <div class="sub">☀ ${last.sun_hours} שעות שמש</div>
       <div class="verdict">${verdict}</div>
       <div class="live"></div>`;
-    document.querySelectorAll("#levels div").forEach((d) => d.classList.toggle("on", +d.dataset.m === (last.minutes || 0)));
+    // Three levels: none / partial (anything under an hour) / an hour or more.
+    const m = last.minutes || 0;
+    const lvlM = m === 0 ? 0 : m < 60 ? 30 : 60;
+    document.querySelectorAll("#levels div").forEach((d) => d.classList.toggle("on", +d.dataset.m === lvlM));
+    $("midLabel").textContent = lvlM === 30 ? fmtMin(m) : "½–¾ שעה";
   } else {
     $("hero").innerHTML = `<div class="when">הדוד</div><div class="icon">⛅</div>
       <div class="sub">עוד אין החלטה</div><div class="live"></div>`;
@@ -361,7 +365,7 @@ $("saveToken").onclick = async () => {
 // iPhone home-screen apps resume from memory and may keep an old copy of the page.
 // Re-read the data whenever the app comes back, and reload if the page itself changed.
 // Bump BUILD on every change to this page: an old copy sees a different BUILD online and reloads.
-const BUILD = "2026-12-20d";
+const BUILD = "2026-12-20e";
 // A fresh URL makes iOS fetch the page again instead of reusing its cached copy.
 const reloadFresh = () => location.replace(`${location.pathname}?v=${Date.now()}`);
 if (new URLSearchParams(location.search).has("v")) history.replaceState(null, "", location.pathname);
