@@ -135,5 +135,25 @@
   "on_at": "19:33",
   "power_w": 2191,
   "off_at": "20:33"
+ },
+ {
+  "date": "2026-12-20",
+  "time": "16:56",
+  "source": "auto",
+  "kind": "auto",
+  "status": "done",
+  "run": "50628361164",
+  "day_type": "weekday",
+  "sun_hours": 9.3,
+  "sun_forecast": 0.3,
+  "radiation": 3.65,
+  "temp_max": 17.1,
+  "sunset": "16:37",
+  "sun_level": "medium",
+  "temp_level": "mild",
+  "minutes": 30,
+  "on_at": "17:30",
+  "power_w": 2151,
+  "off_at": "18:00"
  }
 ]
