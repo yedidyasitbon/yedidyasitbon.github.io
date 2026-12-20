@@ -195,7 +195,7 @@ async function refreshLive() {
     const auto = runs.find((r) => r.event === "schedule" || r.display_title === "auto");
     if (!el) return;
     if (timer) el.textContent = `מחמם · ${timer.display_title.split(" ")[1]} דק׳`;
-    else if (auto) el.textContent = "ממתין להחלטה";
+    else if (auto) el.textContent = "התוכנית היומית פועלת";
     else el.textContent = "";
   } catch {}
 }
@@ -334,7 +334,7 @@ $("saveToken").onclick = async () => {
 // iPhone home-screen apps resume from memory and may keep an old copy of the page.
 // Re-read the data whenever the app comes back, and reload if the page itself changed.
 // Bump BUILD on every change to this page: an old copy sees a different BUILD online and reloads.
-const BUILD = "2026-12-20b";
+const BUILD = "2026-12-20c";
 // A fresh URL makes iOS fetch the page again instead of reusing its cached copy.
 const reloadFresh = () => location.replace(`${location.pathname}?v=${Date.now()}`);
 if (new URLSearchParams(location.search).has("v")) history.replaceState(null, "", location.pathname);
