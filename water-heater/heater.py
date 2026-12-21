@@ -507,6 +507,13 @@ def main():
     if dry:
         log("DRY RUN - nothing was switched.")
         return
+    if wait > 60:
+        # Publish the decision now, so the web app shows "turns on at X" while waiting.
+        entry.update(status="planned", starts=f"{start:%H:%M}",
+                     until=f"{start + timedelta(minutes=minutes):%H:%M}")
+        write_log(entry)
+        entry.pop("starts")
+        entry.pop("until")
 
     switched_on = False
     try:

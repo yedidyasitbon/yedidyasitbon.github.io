@@ -217,11 +217,14 @@ async function refreshLive() {
     const min = +timer.display_title.split(" ")[1];
     return setStatus("on", `נדלק · יכבה בערך ב-${hmPlus(timer.run_started_at || timer.created_at, min + 1)}`);
   }
-  // 3. The daily run is waiting for its decision time.
+  // 3. Decided, waiting to turn on (the run published a "planned" entry).
+  const plan = entries.filter((e) => e.status === "planned" && e.date === isoDay(new Date()) && e.starts >= hmNow()).pop();
+  if (plan) return setStatus("wait", `ממתין · יידלק ב-${plan.starts}, עד ${plan.until}`);
+  // 4. The daily run is waiting for its decision time.
   const auto = runs.find((r) => r.event === "schedule" || r.display_title === "auto");
   const next = nextDecisionText();
   if (auto) return setStatus("wait", `ממתין · ${next || "התוכנית היומית פועלת"}`);
-  // 4. Off: say when it last heated today, or when it will decide.
+  // 5. Off: say when it last heated today, or when it will decide.
   const today = entries.filter((e) => e.date === isoDay(new Date()) && e.on_at && e.off_at && e.status !== "error");
   const last = today[today.length - 1];
   setStatus("off", `כבוי${last ? ` · חימם היום ${last.on_at}–${last.off_at}` : next ? ` · ${next}` : ""}`);
@@ -365,7 +368,7 @@ $("saveToken").onclick = async () => {
 // iPhone home-screen apps resume from memory and may keep an old copy of the page.
 // Re-read the data whenever the app comes back, and reload if the page itself changed.
 // Bump BUILD on every change to this page: an old copy sees a different BUILD online and reloads.
-const BUILD = "2026-12-20e";
+const BUILD = "2026-12-21a";
 // A fresh URL makes iOS fetch the page again instead of reusing its cached copy.
 const reloadFresh = () => location.replace(`${location.pathname}?v=${Date.now()}`);
 if (new URLSearchParams(location.search).has("v")) history.replaceState(null, "", location.pathname);
