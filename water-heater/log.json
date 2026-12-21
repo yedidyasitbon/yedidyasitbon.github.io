@@ -167,5 +167,25 @@
   "on_at": "21:15",
   "power_w": 2329,
   "off_at": "21:40"
+ },
+ {
+  "date": "2026-12-21",
+  "time": "16:55",
+  "source": "auto",
+  "kind": "auto",
+  "status": "heating",
+  "run": "50822718360",
+  "day_type": "weekday",
+  "sun_hours": 9.3,
+  "sun_forecast": 0.3,
+  "radiation": 3.63,
+  "temp_max": 18.0,
+  "sunset": "16:37",
+  "sun_level": "medium",
+  "temp_level": "mild",
+  "minutes": 45,
+  "on_at": "17:15",
+  "power_w": 2185,
+  "until": "18:00"
  }
 ]
