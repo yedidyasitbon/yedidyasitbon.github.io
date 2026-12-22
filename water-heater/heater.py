@@ -20,7 +20,8 @@ Environment variables (set as GitHub Secrets / Variables):
   OVERRIDE_MINUTES  force a duration (manual run), empty = automatic
   CANDLE_MINUTES  candle lighting before sunset (default 20; Jerusalem 40, Haifa 30)
   SCHEDULE        which cron started the run (set by the workflow)
-  SLOT            early | late - set by the external trigger (cron-job.org)
+  SLOT            early | late | evening - set by the external trigger (cron-job.org)
+  EVENING_END     the evening top-up ends at HH:MM (default 22:30)
   TEST_DATE       dry-run only: show the plan for another date (YYYY-MM-DD)
   SOURCE          who asked (shown in the journal): auto | manual | web | siri
 
@@ -57,13 +58,16 @@ TZ = ZoneInfo("Asia/Jerusalem")
 # ---------------------------------------------------------------------------
 SUN_LEVELS = [(4.5, "high"), (2.5, "medium"), (0, "low")]     # kWh/m² at least
 TEMP_LEVELS = [(24, "warm"), (16, "mild"), (-99, "cold")]     # max °C at least
+# Each cell: (minutes before READY_BY, extra minutes in the evening, ending at EVENING_END).
+# The evening top-up is for late showers (up to midnight); weekdays only.
 HEATING_TABLE = {
-    #            warm  mild  cold
-    "high":   {"warm": 0,  "mild": 0,  "cold": 30},
-    "medium": {"warm": 0,  "mild": 45, "cold": 60},
-    "low":    {"warm": 30, "mild": 60, "cold": 60},
+    #            warm       mild       cold
+    "high":   {"warm": (0, 0),   "mild": (0, 0),   "cold": (30, 15)},
+    "medium": {"warm": (0, 0),   "mild": (45, 0),  "cold": (60, 30)},
+    "low":    {"warm": (30, 15), "mild": (60, 30), "cold": (60, 30)},
 }
-LONGEST = max(m for row in HEATING_TABLE.values() for m in row.values())
+LONGEST = max(m[0] for row in HEATING_TABLE.values() for m in row.values())
+EVENING_END = "22:30"  # the evening top-up ends at this time (env EVENING_END overrides)
 DECIDE_BEFORE_START = 5  # decide this many minutes before the earliest possible start
 MAX_MINUTES = 150  # safety cap
 
@@ -136,7 +140,7 @@ def level(value, levels):
 def decide(w):
     sun = level(w["radiation"], SUN_LEVELS)
     temp = level(w["temp_max"], TEMP_LEVELS)
-    return sun, temp, HEATING_TABLE[sun][temp]
+    return (sun, temp) + HEATING_TABLE[sun][temp]
 
 
 # --------------------------------------------------------------------------- shabbat & holidays
@@ -240,7 +244,7 @@ def already_decided_today(day):
         with open(LOG_FILE, encoding="utf-8") as f:
             # Only a run that finished its job counts; a cancelled or failed run does not.
             return any(e.get("source") == "auto" and e.get("date") == day
-                       and e.get("status") in ("done", "skipped", "holy") for e in json.load(f))
+                       and e.get("kind", "auto") == "auto" and e.get("status") in ("done", "skipped", "holy") for e in json.load(f))
     except (FileNotFoundError, ValueError):
         return False
 
@@ -389,6 +393,47 @@ def _terminate(*_):
     raise SystemExit("cancelled")
 
 
+EVENING_DECIDE_BEFORE = 5  # check manual heating this many minutes before the earliest start
+
+
+def evening_plan(now, entry, dry):
+    """Evening top-up: the minutes were chosen at the main decision (journal field
+    "evening"). Returns (minutes, start) or (None, None) when there is nothing to do."""
+    entry["kind"] = "evening"
+    day = f"{now:%Y-%m-%d}"
+    todays = [e for e in latest_log() if e.get("date") == day and e.get("source") == "auto"]
+    if any(e.get("kind") == "evening" and e.get("status") in ("done", "skipped") for e in todays):
+        log("Evening top-up was already handled today.")
+        return None, None
+    main_entry = next((e for e in reversed(todays) if e.get("kind", "auto") == "auto"
+                       and e.get("status") in ("done", "skipped", "planned", "heating")), None)
+    minutes = int((main_entry or {}).get("evening") or 0)
+    if not minutes:
+        log("No evening top-up today.")
+        return None, None
+    hh, mm = map(int, env("EVENING_END", EVENING_END).split(":"))
+    end = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    decide_at = end - timedelta(minutes=minutes + EVENING_DECIDE_BEFORE)
+    early = (decide_at - now).total_seconds()
+    if early > MAX_WAIT_HOURS * 3600 and not dry:
+        log(f"Evening top-up is at {decide_at:%H:%M}, too far away.")
+        return None, None
+    if early > 0 and not dry:
+        log(f"Waiting until {decide_at:%H:%M} to check manual heating...")
+        time.sleep(early)
+        now = datetime.now(TZ)
+        entry["time"] = f"{now:%H:%M}"
+    log(f"Evening top-up planned: {minutes} minutes, until {end:%H:%M}")
+    manual = recent_manual_minutes(now)
+    if manual:
+        log(f"Already heated manually for {manual} minutes in the last {MANUAL_CREDIT_HOURS} hours.")
+        entry["manual_credit"] = manual
+        minutes = max(0, minutes - manual)
+    start = max(now, end - timedelta(minutes=minutes))
+    minutes = min(minutes, max(0, int((end - start).total_seconds() // 60)))
+    return minutes, start
+
+
 # --------------------------------------------------------------------------- main
 def main():
     signal.signal(signal.SIGTERM, _terminate)
@@ -424,7 +469,13 @@ def main():
         return
 
     override = env("OVERRIDE_MINUTES")
-    if override is not None:
+    evening_run = override is None and env("SLOT") == "evening"
+    if evening_run:
+        minutes, start = evening_plan(now, entry, dry)
+        if minutes is None:
+            return
+        plan = None
+    elif override is not None:
         minutes = int(override)
         entry["kind"] = "timer"
         log(f"Manual duration: {minutes} minutes")
@@ -468,7 +519,10 @@ def main():
             now = datetime.now(TZ)
             entry["time"] = f"{now:%H:%M}"
         w = weather_today(lat, lon)
-        sun, temp, minutes = decide(w)
+        sun, temp, minutes, evening = decide(w)
+        if plan["type"] == "weekday" and evening:
+            entry["evening"] = evening
+            log(f"Evening top-up: {evening} minutes, until {env('EVENING_END', EVENING_END)}")
         manual = recent_manual_minutes(now) if minutes else 0
         if manual:
             log(f"Already heated manually for {manual} minutes in the last {MANUAL_CREDIT_HOURS} hours.")
@@ -494,7 +548,9 @@ def main():
             write_log(entry)
         return
 
-    if override is None and plan["type"] == "weekday":
+    if evening_run:
+        pass
+    elif override is None and plan["type"] == "weekday":
         start = plan["ready"] - timedelta(minutes=minutes)
     else:
         start = now  # manual timer, Shabbat eve, or end of Shabbat: heat right away
