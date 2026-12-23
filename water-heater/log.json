@@ -227,5 +227,17 @@
   "on_at": "17:15",
   "power_w": 2122,
   "off_at": "18:00"
+ },
+ {
+  "date": "2026-12-23",
+  "time": "18:38",
+  "source": "web",
+  "kind": "timer",
+  "status": "heating",
+  "run": "51383587440",
+  "minutes": 45,
+  "on_at": "18:38",
+  "power_w": 2242,
+  "until": "19:23"
  }
 ]
