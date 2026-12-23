@@ -233,11 +233,11 @@
   "time": "18:38",
   "source": "web",
   "kind": "timer",
-  "status": "heating",
+  "status": "done",
   "run": "51383587440",
   "minutes": 45,
   "on_at": "18:38",
   "power_w": 2242,
-  "until": "19:23"
+  "off_at": "19:23"
  }
 ]
