@@ -245,7 +245,7 @@
   "time": "16:55",
   "source": "auto",
   "kind": "auto",
-  "status": "planned",
+  "status": "heating",
   "run": "51605050400",
   "day_type": "weekday",
   "sun_hours": 7.6,
@@ -256,7 +256,8 @@
   "sun_level": "medium",
   "temp_level": "mild",
   "minutes": 45,
-  "starts": "17:15",
+  "on_at": "17:15",
+  "power_w": 2290,
   "until": "18:00"
  }
 ]
