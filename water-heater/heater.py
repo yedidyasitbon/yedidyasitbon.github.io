@@ -70,6 +70,7 @@ LONGEST = max(m[0] for row in HEATING_TABLE.values() for m in row.values())
 EVENING_END = "22:30"  # the evening top-up ends at this time (env EVENING_END overrides)
 DECIDE_BEFORE_START = 5  # decide this many minutes before the earliest possible start
 MAX_MINUTES = 150  # safety cap
+SAFETY_MARGIN_SEC = 300  # the switch's own countdown turns it off this long after the planned end
 
 TUYA_HOSTS = {
     "eu": "https://openapi.tuyaeu.com",     # Central Europe (usual for Israel)
@@ -577,6 +578,14 @@ def main():
         tuya.switch(device, code, True)
         switched_on = True
         entry["on_at"] = f"{datetime.now(TZ):%H:%M}"
+        # Safety net on the device itself: if this run dies (GitHub runner lost, etc.),
+        # the switch still turns itself off a few minutes after the planned end.
+        try:
+            tuya.send(device, [{"code": env("COUNTDOWN_CODE", "countdown_1"),
+                                "value": minutes * 60 + SAFETY_MARGIN_SEC}])
+            log(f"Device safety timer set: off by itself after {minutes} min + {SAFETY_MARGIN_SEC // 60} min")
+        except Exception as e:  # noqa: BLE001
+            log(f"Could not set the device safety timer ({e}) - continuing")
         time.sleep(15)
         entry["power_w"] = read_power(tuya, device)
         entry["status"] = "heating"
