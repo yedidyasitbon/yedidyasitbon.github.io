@@ -276,5 +276,25 @@
   "sun_level": "medium",
   "temp_level": "warm",
   "minutes": 0
+ },
+ {
+  "date": "2026-12-26",
+  "time": "17:21",
+  "source": "auto",
+  "kind": "auto",
+  "status": "heating",
+  "run": "51961426476",
+  "day_type": "motzei",
+  "sun_hours": 6.4,
+  "sun_forecast": 0.0,
+  "radiation": 2.2,
+  "temp_max": 19.1,
+  "sunset": "16:40",
+  "sun_level": "low",
+  "temp_level": "mild",
+  "minutes": 60,
+  "on_at": "17:21",
+  "power_w": 2216,
+  "until": "18:21"
  }
 ]
