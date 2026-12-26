@@ -282,7 +282,7 @@
   "time": "17:21",
   "source": "auto",
   "kind": "auto",
-  "status": "heating",
+  "status": "done",
   "run": "51961426476",
   "day_type": "motzei",
   "sun_hours": 6.4,
@@ -295,6 +295,6 @@
   "minutes": 60,
   "on_at": "17:21",
   "power_w": 2216,
-  "until": "18:21"
+  "off_at": "18:21"
  }
 ]
