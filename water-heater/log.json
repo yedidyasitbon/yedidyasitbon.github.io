@@ -343,11 +343,11 @@
   "time": "21:55",
   "source": "auto",
   "kind": "evening",
-  "status": "heating",
+  "status": "done",
   "run": "52371684200",
   "minutes": 30,
   "on_at": "22:09",
   "power_w": 2364,
-  "until": "22:39"
+  "off_at": "22:39"
  }
 ]
