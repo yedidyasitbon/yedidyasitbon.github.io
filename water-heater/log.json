@@ -337,5 +337,16 @@
   "on_at": "17:00",
   "power_w": 2293,
   "off_at": "18:00"
+ },
+ {
+  "date": "2026-12-28",
+  "time": "21:55",
+  "source": "auto",
+  "kind": "evening",
+  "status": "planned",
+  "run": "52371684200",
+  "minutes": 30,
+  "starts": "22:00",
+  "until": "22:30"
  }
 ]
