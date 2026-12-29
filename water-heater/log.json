@@ -367,7 +367,7 @@
   "time": "16:55",
   "source": "auto",
   "kind": "auto",
-  "status": "heating",
+  "status": "done",
   "run": "52541763597",
   "day_type": "weekday",
   "evening": 30,
@@ -381,6 +381,6 @@
   "minutes": 60,
   "on_at": "17:00",
   "power_w": 0,
-  "until": "18:00"
+  "off_at": "18:00"
  }
 ]
