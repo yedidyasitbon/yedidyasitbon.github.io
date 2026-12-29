@@ -355,11 +355,11 @@
   "time": "08:09",
   "source": "siri",
   "kind": "timer",
-  "status": "heating",
+  "status": "done",
   "run": "52461960935",
   "minutes": 20,
   "on_at": "08:09",
   "power_w": 2362,
-  "until": "08:29"
+  "off_at": "08:29"
  }
 ]
