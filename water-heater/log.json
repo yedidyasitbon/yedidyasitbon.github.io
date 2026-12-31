@@ -414,5 +414,25 @@
   "on_at": "17:15",
   "power_w": 2154,
   "off_at": "18:00"
+ },
+ {
+  "date": "2026-12-31",
+  "time": "16:55",
+  "source": "auto",
+  "kind": "auto",
+  "status": "planned",
+  "run": "52982062828",
+  "day_type": "weekday",
+  "evening": 30,
+  "sun_hours": 9.3,
+  "sun_forecast": 0.4,
+  "radiation": 3.36,
+  "temp_max": 15.9,
+  "sunset": "16:43",
+  "sun_level": "medium",
+  "temp_level": "cold",
+  "minutes": 60,
+  "starts": "17:00",
+  "until": "18:00"
  }
 ]
