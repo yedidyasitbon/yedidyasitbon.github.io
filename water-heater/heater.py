@@ -475,6 +475,8 @@ def main():
         minutes, start = evening_plan(now, entry, dry)
         if minutes is None:
             return
+        if not dry:
+            now = datetime.now(TZ)  # evening_plan may have waited until its decision time
         plan = None
     elif override is not None:
         minutes = int(override)
