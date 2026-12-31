@@ -70,6 +70,7 @@ LONGEST = max(m[0] for row in HEATING_TABLE.values() for m in row.values())
 EVENING_END = "22:30"  # the evening top-up ends at this time (env EVENING_END overrides)
 DECIDE_BEFORE_START = 5  # decide this many minutes before the earliest possible start
 MAX_MINUTES = 150  # safety cap
+POWER_SAMPLE_SEC = 300  # check the element's power this often while heating
 SAFETY_MARGIN_SEC = 300  # the switch's own countdown turns it off this long after the planned end
 
 TUYA_HOSTS = {
@@ -590,12 +591,32 @@ def main():
             log(f"Could not set the device safety timer ({e}) - continuing")
         time.sleep(15)
         entry["power_w"] = read_power(tuya, device)
+        if entry["power_w"] is not None and entry["power_w"] < 200:
+            entry["cut_at"] = entry["on_at"]
+            log("Element draws no power - the boiler's thermostat says the water is already hot")
         entry["status"] = "heating"
         entry["until"] = f"{datetime.now(TZ) + timedelta(seconds=minutes * 60 - 15):%H:%M}"
         write_log(entry)
         entry.pop("until")
         log(f"Heater power: {entry['power_w']} W")
-        time.sleep(max(0, minutes * 60 - 15))
+        # Watch the power while heating: when the boiler's own thermostat is satisfied the
+        # element stops drawing power although the switch is still on ("cut_at").
+        end = time.time() + max(0, minutes * 60 - 15)
+        while time.time() < end:
+            time.sleep(min(POWER_SAMPLE_SEC, max(0, end - time.time())))
+            if time.time() >= end - 30:
+                break
+            try:
+                tuya.connect()
+            except Exception:  # noqa: BLE001
+                continue
+            w = read_power(tuya, device)
+            if w is not None and w < 200 and "cut_at" not in entry:
+                entry["cut_at"] = f"{datetime.now(TZ):%H:%M}"
+                log(f"Element stopped drawing power at {entry['cut_at']} (thermostat reached its temperature)")
+            elif w is not None and w >= 200 and "cut_at" in entry and "resumed_at" not in entry:
+                entry["resumed_at"] = f"{datetime.now(TZ):%H:%M}"
+                log(f"Element resumed at {entry['resumed_at']}")
         entry["status"] = "done"
     except (SystemExit, KeyboardInterrupt):
         entry["status"] = "cancelled"
