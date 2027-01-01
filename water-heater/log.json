@@ -447,5 +447,25 @@
   "on_at": "22:09",
   "power_w": 2236,
   "off_at": "22:39"
+ },
+ {
+  "date": "2027-01-01",
+  "time": "14:54",
+  "source": "auto",
+  "kind": "auto",
+  "status": "heating",
+  "run": "53116394268",
+  "day_type": "erev",
+  "sun_hours": 9.2,
+  "sun_forecast": 2.2,
+  "radiation": 3.44,
+  "temp_max": 16.6,
+  "sunset": "16:44",
+  "sun_level": "medium",
+  "temp_level": "mild",
+  "minutes": 45,
+  "on_at": "14:54",
+  "power_w": 2313,
+  "until": "15:39"
  }
 ]
