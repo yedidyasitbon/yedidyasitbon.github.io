@@ -453,7 +453,7 @@
   "time": "14:54",
   "source": "auto",
   "kind": "auto",
-  "status": "heating",
+  "status": "done",
   "run": "53116394268",
   "day_type": "erev",
   "sun_hours": 9.2,
@@ -466,6 +466,6 @@
   "minutes": 45,
   "on_at": "14:54",
   "power_w": 2313,
-  "until": "15:39"
+  "off_at": "15:39"
  }
 ]
